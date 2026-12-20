@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Mute Lock",
+  "version": "1.1.0",
+  "description": "Stops automatic HTML media mutes and zero-volume changes. Follows the main YouTube or Twitch player across navigation.",
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "player.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "minimum_chrome_version": "111",
+  "action": {
+    "default_popup": "panel.html",
+    "default_title": "Mute Lock"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ]
+}

@@ -14,14 +14,18 @@ p{color:#bfd0d5;margin:5px 0 12px;font-size:13px}
 button{position:relative;display:block;width:100%;text-align:left;background:#1c282f;border:1px solid #34424a;color:inherit;font:600 15px system-ui;padding:10px 13px;border-radius:9px;margin-bottom:8px;cursor:pointer}
 button span{display:block;font:12px/1.5 system-ui;color:#bfd0d5;margin-top:3px}
 button[aria-pressed=true]{border-color:#6ce5c7;color:#83f4d6;background:#153333}
-button[aria-pressed=true]::after{content:"Selected";position:absolute;right:13px;top:12px;font:12px system-ui}
+button[data-mode][aria-pressed=true]::after{content:"Selected";position:absolute;right:13px;top:12px;font:12px system-ui}
 button:hover{border-color:#adddd7}
 button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:2px}
 button:disabled{opacity:.55;cursor:default}
 section{border-bottom:1px solid #34424a;padding:5px 0 10px;margin:0 0 8px}
 .slider-head{font-weight:600;font-size:15px}
 output{font-variant-numeric:tabular-nums;color:#83f4d6}
-input{width:100%;margin:3px 0 0;display:block;height:25px;accent-color:#6ce5c7;cursor:pointer}
+.slider-row{display:flex;align-items:center;gap:12px;margin-top:4px}
+input{flex:1;min-width:0;margin:0;display:block;height:26px;accent-color:#6ce5c7;cursor:pointer}
+.mute{flex:0 0 68px;width:auto;text-align:center;margin:0;font:600 12px/1.3 system-ui;padding:5px 4px;border-radius:6px}
+.mute[data-muted=true]{color:#ffdfac;background:#3e3020;border-color:#c59b64}
+.mute[data-muted=true]:hover{border-color:#ffdfac}
 section p{font-size:12px;margin:0}
 footer{padding-top:8px;color:#a6bdc6;font-size:11px}
 </style>
@@ -29,11 +33,17 @@ footer{padding-top:8px;color:#a6bdc6;font-size:11px}
 <p role="status">Checking the current page…</p>
 <section id="player-controls" hidden>
   <div class="slider-head"><label for="player">Player volume</label><output for="player" id="player-level" aria-live="off"></output></div>
-  <input id="player" type="range" min="0" max="100" step="1" value="100" disabled>
+  <div class="slider-row">
+    <input id="player" type="range" min="0" max="100" step="1" value="100" disabled>
+    <button id="player-mute" class="mute" type="button" aria-label="Mute player" disabled>Mute</button>
+  </div>
 </section>
 <section id="web-controls" hidden>
   <div class="slider-head"><label for="web">Web Audio volume</label><output for="web" id="web-level" aria-live="off"></output></div>
-  <input id="web" type="range" min="0" max="100" step="1" value="100" aria-describedby="web-help" disabled>
+  <div class="slider-row">
+    <input id="web" type="range" min="0" max="100" step="1" value="100" aria-describedby="web-help" disabled>
+    <button id="web-mute" class="mute" type="button" aria-label="Mute Web Audio" disabled>Mute</button>
+  </div>
   <p id="web-help">100% keeps the site’s original level.</p>
 </section>
 <h2>Mute protection</h2>

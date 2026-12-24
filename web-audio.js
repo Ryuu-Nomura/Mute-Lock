@@ -16,11 +16,14 @@
   if (![connect, disconnect, suspend].every(fn => typeof fn === 'function')) return;
 
   const storageKey = 'mute-lock:web-audio:v1';
+  const restoreKey = storageKey + ':restore';
   const valid = value => Number.isInteger(value) && value >= 0 && value <= 100;
-  let percent = 100;
+  let percent = 100, lastPositive = 25;
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey));
     if (valid(saved)) percent = saved;
+    const restore = JSON.parse(sessionStorage.getItem(restoreKey));
+    if (valid(restore) && restore > 0) lastPositive = restore;
   } catch { /* Storage is optional, including in embedded frames. */ }
 
   // Only the graph owns a strong reference to its master. A page can
@@ -114,8 +117,14 @@
   }
 
   function adjust(next) {
+    if (next === 'mute') next = 0;
+    if (next === 'unmute' && percent === 0) next = lastPositive;
     const update = valid(next) && next !== percent;
     if (update) {
+      if (next === 0) {
+        lastPositive = percent;
+        try { sessionStorage.setItem(restoreKey, JSON.stringify(lastPositive)); } catch { /* in memory */ }
+      }
       percent = next;
       try { sessionStorage.setItem(storageKey, JSON.stringify(percent)); } catch { /* in memory */ }
     }

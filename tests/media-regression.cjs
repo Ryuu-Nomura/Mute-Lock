@@ -254,6 +254,56 @@ for (const site of ['https://www.youtube.com/watch?v=sample','https://www.twitch
       'only mode feedback can appear on the page');
     console.log('PASS media slider', url, type, main?'known player':'plain element');
   }
+  for (const mode of ['auto','strict']) {
+    for (const [url,type,main] of targets) {
+      const pg=page(url), control=pg.win[key];
+      pg.mode(mode);
+      const player=pg.add(type,{main,controls:false});
+      // The player can change its level after the popup last read it.
+      assert.equal(control(null),37);
+      player.volume=.63;
+      pg.document.emit('volumechange',player);
+      for (let i=0;i<2;i++) {
+        assert.equal(control('mute'),0);
+        assert.equal(control(null),0);
+        assert.equal(player.muted,true);
+        assert.equal(player.volume,.63,'repeated mute must leave the native level intact');
+      }
+      player.muted=false;
+      assert.equal(player.muted,true,'a website cannot undo a popup mute');
+      pg.native.muted.set.call(player,false);
+      pg.document.emit('volumechange',player);
+      assert.equal(control(null),0,'the native volumechange handler must also preserve silence');
+      assert.equal(control('unmute'),63);
+      assert.equal(player.muted,false);
+      assert.equal(player.volume,.63);
+      assert.equal(control('unmute'),63,'repeated unmute must leave the current level intact');
+
+      assert.equal(control('mute'),0);
+      assert.equal(control(19),19,'a positive popup slider change releases mute');
+      assert.equal(player.muted,false);
+      assert.equal(player.volume,.19);
+      assert.equal(control('mute'),0);
+      assert.equal(control('unmute'),19,'the new slider level replaces the old one');
+      assert.equal(control(0),0);
+      assert.equal(control('unmute'),19,'unmute also recovers from a slider zero');
+    }
+    const pg=page('https://www.twitch.tv/example'), control=pg.win[key];
+    pg.mode(mode);
+    const outgoing=pg.add('video',{main:true});
+    assert.equal(control(26),26);
+    assert.equal(control('mute'),0);
+    outgoing.isConnected=false;
+    const incoming=pg.add('video',{main:true,_volume:1});
+    assert.equal(incoming.muted,true,'an incoming Twitch player stays silent during a popup mute');
+    assert.equal(control(null),0);
+    assert.equal(control('mute'),0);
+    assert.equal(control('unmute'),26,'unmute after a player swap restores the previous level');
+    assert.equal(incoming.volume,.26);
+    assert.equal(incoming.muted,false);
+    assert.equal(outgoing.muted,true,'the previous player remains untouched');
+    console.log('PASS popup mute, unmute, slider recovery and Twitch player replacement in', mode);
+  }
   {
     const pg = page(), slider = pg.win[key];
     const call = pg.add('video',{srcObject:new pg.win.MediaStream()});
@@ -262,6 +312,8 @@ for (const site of ['https://www.youtube.com/watch?v=sample','https://www.twitch
     const a = pg.add('audio',{_volume:.84});
     const b = pg.add('video',{_volume:.56});
     assert.equal(slider(null),null,'no ambiguous slider target');
+    assert.equal(slider('mute'),null);
+    assert.equal(slider('unmute'),null);
     assert.equal(slider(0),null);
     assert.equal(slider(45),null);
     assert.deepEqual([a.volume,b.volume,a.muted,b.muted],[.84,.56,false,false]);

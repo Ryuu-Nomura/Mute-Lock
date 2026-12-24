@@ -34,7 +34,7 @@
   const proto = HTMLMediaElement.prototype;
   const native = Object.getOwnPropertyDescriptors(proto);
   const local = new WeakMap();
-  const panelMutes = new WeakSet();
+  const panelMutes = new WeakMap();
   const attributeChanges = new WeakMap();
   const shared = { level: 0, manual: false };
   let mode = DEFAULT_MODE;
@@ -361,21 +361,32 @@
         if (playing.length === 1) m = playing[0];
       }
       if (!m || liveStream(m)) return null;
+      // Save the exact native level, including adjustments made outside
+      // the popup. Twitch and YouTube can swap elements while muted.
+      const remembered = dedicated ? shared.level : panelMutes.get(m) || local.get(m)?.level;
+      const panelMuted = dedicated ? shared.panelMute : panelMutes.has(m);
+      const previous = (panelMuted && remembered) || m.volume || remembered || FALLBACK_VOLUME;
+      const restoring = percent === 'unmute';
+      if (percent === 'mute') percent = 0;
+      if (restoring) percent = Math.max(1, Math.round(previous * 100));
       if (Number.isInteger(percent) && percent >= 0 && percent <= 100) {
         gesture = null;
         heldMute = false;
         if (dedicated) {
           shared.manual = false;
-          if (percent === 0) shared.panelMute = true;
+          if (percent === 0) {
+            shared.panelMute = true;
+            shared.level = previous;
+          }
           else delete shared.panelMute;
         } else {
-          if (percent === 0) panelMutes.add(m);
+          if (percent === 0) panelMutes.set(m, previous);
           else panelMutes.delete(m);
           local.delete(m);
         }
         if (percent === 0) write(m, 'muted', true);
         else {
-          write(m, 'volume', percent / 100);
+          write(m, 'volume', restoring ? previous : percent / 100);
           write(m, 'muted', false);
           if (dedicated) shared.level = m.volume;
         }

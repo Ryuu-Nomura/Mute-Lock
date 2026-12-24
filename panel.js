@@ -15,12 +15,18 @@ function display(id, value, mixed = false) {
   slider.value = String(value);
   get(id+'-level').textContent = text;
   slider.setAttribute('aria-valuetext', text);
+  const button = get(id+'-mute');
+  const muted = !mixed && value === 0;
+  button.textContent = muted ? 'Unmute' : 'Mute';
+  button.setAttribute('data-muted', String(muted));
+  button.setAttribute('aria-label', button.textContent + (id === 'web' ? ' Web Audio' : ' player'));
 }
 function unavailable() {
   statusLine.textContent = 'Check site access and reload the page to enable Mute Lock.';
   for (const id of fields) {
     get(id+'-controls').hidden = true;
     get(id).disabled = true;
+    get(id+'-mute').disabled = true;
   }
   for (const button of buttons) {
     button.disabled = true;
@@ -28,7 +34,7 @@ function unavailable() {
   }
 }
 // This function is serialized by scripting.executeScript. Do not capture
-// popup state here. Check the numeric fields again on the receiving side.
+// popup state here. The page keeps each restore level across popup opens.
 function inPage(mode, webLevel, playerLevel) {
   const panel = window[Symbol.for('mute-lock.panel.v1')];
   if (typeof panel !== 'function') return null;
@@ -46,14 +52,14 @@ function render(results) {
   const selected = media.includes(main) ? main : media.length === 1 ? media[0] : null;
   playerFrame = selected?.frameId ?? null;
   get('player-controls').hidden = !selected;
-  get('player').disabled = !selected;
+  get('player').disabled = get('player-mute').disabled = !selected;
   if (selected) display('player', selected.result.player);
   const audio = frames.map(r => r.result.web).filter(w =>
     validLevel(w?.percent) && Number.isSafeInteger(w.count) && w.count >= 0);
   const connected = audio.filter(w => w.count > 0);
   const showWeb = !!audio.length && (connected.length > 0 || !selected);
   get('web-controls').hidden = !showWeb;
-  get('web').disabled = !showWeb;
+  get('web').disabled = get('web-mute').disabled = !showWeb;
   if (showWeb) {
     const level = connected[0]?.percent ?? main.result.web?.percent ?? audio[0].percent;
     display('web', level, connected.some(w => w.percent !== level));
@@ -77,7 +83,7 @@ async function send(changes) {
   const exec = (target, args) => api.scripting.executeScript({ target, world: 'MAIN', func: inPage, args });
   // Only the selected frame may change an HTML media element. Web Audio
   // levels and protection settings apply across the permitted frames.
-  if (validLevel(changes.player)) {
+  if (validLevel(changes.player) || ['mute','unmute'].includes(changes.player)) {
     if (playerFrame === null) throw Error('No player');
     await exec({tabId, frameIds:[playerFrame]}, [null, null, changes.player]);
   }
@@ -112,6 +118,11 @@ async function update(changes = {}) {
   } finally { busy = false; }
 }
 for (const id of fields) {
+  const button = get(id+'-mute');
+  button.onclick = () => {
+    if (button.disabled) return;
+    return update({[id]: button.textContent === 'Mute' ? 'mute' : 'unmute'});
+  };
   get(id).oninput = () => {
     if (get(id).disabled) return;
     const value = Number(get(id).value);

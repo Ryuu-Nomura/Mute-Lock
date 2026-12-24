@@ -20,6 +20,16 @@ function element(tag = '') {
 }
 function frame(frameId, init = {}) {
   const state = {frameId, mode: 'auto', percent: null, count: 0, player: null, ...init};
+  // The page owns each restore level, so a newly opened popup must send
+  // an unmute command rather than guessing the previous numeric setting.
+  const remembered = {};
+  function adjust(field, command) {
+    if (state[field] === null || command === null) return;
+    if (state[field] > 0) remembered[field] = state[field];
+    if (command === 'mute') state[field] = 0;
+    else if (command === 'unmute') state[field] = remembered[field] ?? 100;
+    else state[field] = command;
+  }
   const window = {};
   if (!state.missing) {
     window[Symbol.for('mute-lock.panel.v1')] = mode => {
@@ -27,11 +37,11 @@ function frame(frameId, init = {}) {
       return state.mode;
     };
     if (state.percent !== null) window[Symbol.for('mute-lock.web-audio.v1')] = percent => {
-      if (percent !== null) state.percent = percent;
+      adjust('percent', percent);
       return {percent: state.percent, count: state.count};
     };
     window[Symbol.for('mute-lock.media.v1')] = level => {
-      if (level !== null && state.player !== null) state.player = level;
+      adjust('player', level);
       return state.player;
     };
   }
@@ -42,6 +52,10 @@ function frame(frameId, init = {}) {
 async function popup(namespace, frames, flags = {}) {
   const nodes = Object.fromEntries(Array.from(html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g),
     m => [m[1], element(m[0])]));
+  for (const id of ['player','web']) {
+    const section = html.split('<section id="'+id+'-controls"')[1]?.split('</section>')[0];
+    assert.ok(section?.includes('id="'+id+'-mute"'), id+' mute must be inside its slider section');
+  }
   const buttons = Array.from(html.matchAll(/<button[^>]*data-mode="([^"]+)"[^>]*>/g),
     m => Object.assign(element(m[0]), {dataset: {mode:m[1]}}));
   assert.deepEqual(buttons.map(b => b.dataset.mode), modes);
@@ -75,6 +89,11 @@ async function popup(namespace, frames, flags = {}) {
   return {
     nodes, status, buttons, calls,
     mode(name) { return buttons.find(b => b.dataset.mode === name).onclick(); },
+    toggle(id) {
+      const button = nodes[id+'-mute'];
+      assert.equal(button.disabled,false);
+      return button.onclick();
+    },
     drag(id, ...values) {
       return Promise.all(values.map(value => {
         nodes[id].value = String(value);
@@ -88,7 +107,13 @@ async function popup(namespace, frames, flags = {}) {
     checkSlider(id, value) {
       assert.equal(nodes[id+'-controls'].hidden, value === null, id+' visibility');
       assert.equal(nodes[id].disabled, value === null, id+' disabled');
+      const mute = nodes[id+'-mute'];
+      assert.equal(mute.disabled, value === null, id+' mute availability');
       if (value === null) return;
+      assert.equal(mute.hidden,false);
+      assert.equal(mute.textContent, value === 0 ? 'Unmute' : 'Mute', id+' mute label');
+      assert.equal(mute['aria-label'], mute.textContent + (id === 'web' ? ' Web Audio' : ' player'));
+      assert.equal(mute['data-muted'], String(value === 0));
       if (value !== 'Mixed') assert.equal(nodes[id].value, String(value));
       const label = value === 'Mixed' ? 'Mixed' : value+'%';
       assert.equal(nodes[id+'-level'].textContent, label);
@@ -146,6 +171,42 @@ async function test(namespace) {
   mixed.checkSlider('web',100);
   mixed.checkTargets();
 
+  // Two Web Audio levels and one embedded media player. Muting either
+  // control must leave the other untouched, even under Strict protection.
+  const host = frame(0,{percent:29,count:1});
+  const embedded = frame(6,{player:37,percent:81,count:1});
+  const pages = [embedded,host];
+  const both = await popup(namespace,pages);
+  await both.mode('strict');
+  await both.toggle('player');
+  both.checkSlider('player',0);
+  both.checkSlider('web','Mixed');
+  assert.deepEqual([embedded.player,embedded.percent,host.percent],[0,81,29]);
+  await both.toggle('web');
+  both.checkSlider('web',0);
+  both.checkSlider('player',0);
+  assert.deepEqual([embedded.player,embedded.percent,host.percent],[0,0,0]);
+  const reopened = await popup(namespace,pages);
+  reopened.checkMode('strict');
+  reopened.checkSlider('player',0);
+  reopened.checkSlider('web',0);
+  await reopened.toggle('player');
+  reopened.checkSlider('player',37);
+  reopened.checkSlider('web',0);
+  await reopened.toggle('web');
+  reopened.checkSlider('player',37);
+  reopened.checkSlider('web','Mixed');
+  assert.deepEqual([embedded.player,embedded.percent,host.percent],[37,81,29]);
+  for (const [panel,command] of [[both,'mute'],[reopened,'unmute']]) {
+    assert.deepEqual(panel.calls.filter(c=>c.args[2]!==null),[
+      {target:{tabId:77,frameIds:[6]},args:[null,null,command],world:'MAIN'}
+    ]);
+    assert.deepEqual(panel.calls.filter(c=>c.args[1]!==null),[
+      {target:{tabId:77,allFrames:true},args:[null,command,null],world:'MAIN'}
+    ]);
+    panel.checkTargets();
+  }
+
   const mainMedia = frame(0,{player:40,percent:100}), other = frame(8,{player:91});
   const media = await popup(namespace,[other,mainMedia]);
   media.checkSlider('player',40);
@@ -154,6 +215,11 @@ async function test(namespace) {
   assert.deepEqual([mainMedia.player,other.player],[0,91]);
   media.checkSlider('player',0);
   assert.deepEqual(media.calls[1].target.frameIds,[0]);
+  await media.toggle('player');
+  media.checkSlider('player',40);
+  assert.deepEqual([mainMedia.player,other.player],[40,91]);
+  await media.toggle('player');
+  assert.deepEqual([mainMedia.player,other.player],[0,91]);
   const ambiguous = await popup(namespace,[frame(2,{player:75}),frame(0),frame(5,{player:70})]);
   ambiguous.checkSlider('player',null);
   ambiguous.checkSlider('web',null);
@@ -167,6 +233,11 @@ async function test(namespace) {
   fallback.checkSlider('web',100);
   fallback.checkSlider('player',null);
   await fallback.drag('web',77);
+  await fallback.toggle('web');
+  fallback.checkSlider('web',0);
+  assert.deepEqual([top.percent,sub.percent],[0,100]);
+  await fallback.toggle('web');
+  fallback.checkSlider('web',77);
   await fallback.mode('strict');
   assert.deepEqual([top.percent,sub.percent,top.mode,sub.mode],[77,100,'strict','auto']);
   assert.equal(fallback.calls.filter(c=>c.target.allFrames).length,1);
@@ -177,6 +248,6 @@ async function test(namespace) {
     denied.checkSlider('web',null);
     assert.match(denied.status.textContent,/site access/i);
   }
-  console.log('PASS mocked '+namespace+' popup, unordered frames, preselection, rapid input, player targeting, modes, denied access and fallback');
+  console.log('PASS mocked '+namespace+' popup, independent mute and restore after reopening, unordered frames, preselection, rapid input, player targeting, modes, denied access and fallback');
 }
 (async () => { await test('browser'); await test('chrome'); })().catch(e => {console.error(e);process.exitCode=1;});

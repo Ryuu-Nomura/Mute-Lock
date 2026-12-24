@@ -196,9 +196,27 @@ async function main() {
     assert.equal(p.control(bad).percent, 0, 'invalid volume must leave zero intact');
   assert.equal(page(p.storage).control(null).percent, 0);
   assert.equal(page().control(null).percent, 100);
+  assert.equal(page(p.storage).control('unmute').percent, 31, 'recover the last nonzero level after reload');
+  for (const level of [1, 49, 100]) {
+    p.control(level);
+    assert.equal(p.control('mute').percent, 0);
+    assert.equal(p.control('mute').percent, 0);
+    masterFor(bus, 0);
+    masterFor(late, 0);
+    assert.equal(p.control('unmute').percent, level);
+    masterFor(bus, level);
+    masterFor(late, level);
+    assert.equal(bus.gain.value, .47, 'the site mix stays independent');
+  }
+  p.control('mute');
+  p.control(18);
+  assert.equal(p.control('unmute').percent, 18, 'a positive slider change replaces the muted level');
+  console.log('PASS Web Audio mute and restore across contexts, reload, and slider changes');
   const blocked = page({get(){throw Error('denied');}, set(){throw Error('denied');}});
   assert.equal(blocked.control(42).percent, 42);
   assert.equal(blocked.control(null).percent, 42);
+  assert.equal(blocked.control('mute').percent, 0);
+  assert.equal(blocked.control('unmute').percent, 42);
   for (const mode of ['off', 'auto', 'strict']) {
     p.mode(mode);
     const chosen = {off: 58, auto: 35, strict: 82}[mode];

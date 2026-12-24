@@ -13,6 +13,8 @@ Mute Lock protects HTML audio, video and Web Audio from automatic muting. It fol
 
 Open the toolbar popup after playback starts. Reopen it if the site creates a new player.
 
+Each slider has its own **Mute** button. Select **Unmute** to restore that control’s previous level, even after closing and reopening the popup. Moving a muted slider above zero turns the sound back on at the chosen level.
+
 - **Player volume** adjusts the selected audio or video element in 1% steps. Zero mutes it. A positive value sets the level and unmutes it. On general sites the slider appears when a single eligible player is playing.
 - **Web Audio volume** adjusts the final output of real-time Web Audio contexts in accessible frames. The range is 0–100%. At 100% the original mix is unchanged. At 50% the signal amplitude is halved. The setting also applies to new contexts in the same document.
 

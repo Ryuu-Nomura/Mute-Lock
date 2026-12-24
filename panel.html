@@ -5,44 +5,103 @@
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;padding:18px 20px;width:338px;background:#10171c;color:#f3f7fa;font:14px/1.45 system-ui,sans-serif;color-scheme:dark}
+body{margin:0;padding:13px 20px;width:338px;background:#10171c;color:#f3f7fa;font:14px/1.45 system-ui,sans-serif;color-scheme:dark}
 header,footer,.slider-head{display:flex;align-items:center;justify-content:space-between}
 h1{display:flex;align-items:center;gap:9px;font-size:21px;letter-spacing:-.6px;margin:0}
 small,h2{font-size:11px;letter-spacing:1.2px;color:#96b8bf;text-transform:uppercase;font-weight:600}
-h2{margin:14px 0 9px}
-p{color:#bfd0d5;margin:5px 0 12px;font-size:13px}
-button{position:relative;display:block;width:100%;text-align:left;background:#1c282f;border:1px solid #34424a;color:inherit;font:600 15px system-ui;padding:10px 13px;border-radius:9px;margin-bottom:8px;cursor:pointer}
-button span{display:block;font:12px/1.5 system-ui;color:#bfd0d5;margin-top:3px}
+h2{margin:10px 0 7px}
+p{color:#bfd0d5;margin:4px 0 7px;font-size:13px}
+button{position:relative;display:block;width:100%;text-align:left;background:#1c282f;border:1px solid #34424a;color:inherit;font:600 15px system-ui;padding:8px 13px;border-radius:9px;margin-bottom:6px;cursor:pointer}
+button span{display:block;font:12px/1.35 system-ui;color:#bfd0d5;margin-top:3px}
 button[aria-pressed=true]{border-color:#6ce5c7;color:#83f4d6;background:#153333}
 button[data-mode][aria-pressed=true]::after{content:"Selected";position:absolute;right:13px;top:12px;font:12px system-ui}
 button:hover{border-color:#adddd7}
-button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid white;outline-offset:2px}
 button:disabled{opacity:.55;cursor:default}
-section{border-bottom:1px solid #34424a;padding:5px 0 10px;margin:0 0 8px}
+#refresh{width:auto;margin:0;padding:5px 11px;border-radius:6px;font:600 12px system-ui}
+section{border-bottom:1px solid #34424a;padding:3px 0 7px;margin:0 0 5px}
 .slider-head{font-weight:600;font-size:15px}
 output{font-variant-numeric:tabular-nums;color:#83f4d6}
-.slider-row{display:flex;align-items:center;gap:12px;margin-top:4px}
-input{flex:1;min-width:0;margin:0;display:block;height:26px;accent-color:#6ce5c7;cursor:pointer}
-.mute{flex:0 0 68px;width:auto;text-align:center;margin:0;font:600 12px/1.3 system-ui;padding:5px 4px;border-radius:6px}
+.slider-row{display:flex;align-items:flex-start;gap:8px;margin-top:4px}
+output[data-boost=true]{color:#ffcf87}
+.level{flex:1;min-width:0}
+.scale{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font:11px system-ui;color:#b0c5ca}
+.scale span:last-child{text-align:right}
+.slider-row .scale button{font:600 11px system-ui;color:#83f4d6;width:auto;background:transparent;border:0;padding:0 5px;height:19px}
+.slider-row .scale button:hover{text-decoration:underline}
+input{width:100%;min-width:0;margin:0;display:block;height:26px;accent-color:#6ce5c7;cursor:pointer}
+.slider-row button,.transport button{flex:none;width:32px;height:28px;display:grid;place-items:center;margin:0;font:600 12px system-ui;padding:0;border-radius:6px}
+.slider-row .mute{width:30px}
+#pip{width:44px}
+.transport{display:flex;align-items:center;gap:7px;margin-top:8px}
+.transport #back,.transport #forward{width:42px;letter-spacing:-1px;font-size:14px}
+.transport #back{margin-left:auto}
+.transport #pip{margin-left:auto}
+.transport select{height:28px;min-width:66px;border:1px solid #34424a;background:#1c282f;color:inherit;padding:0 5px;border-radius:6px;font:600 12px system-ui;cursor:pointer}
+#playback[data-action=play] .pause,#playback[data-action=pause] .play{display:none}
+.mute[data-muted=true] .waves,.mute:not([data-muted=true]) .cross{display:none}
 .mute[data-muted=true]{color:#ffdfac;background:#3e3020;border-color:#c59b64}
 .mute[data-muted=true]:hover{border-color:#ffdfac}
 section p{font-size:12px;margin:0}
-footer{padding-top:8px;color:#a6bdc6;font-size:11px}
+footer{padding-top:3px;color:#a6bdc6;font-size:11px}
 </style>
-<header><h1><img src="icons/mute-lock.svg" alt="" width="28" height="28">Mute Lock</h1><small>This tab</small></header>
+<header><h1><img src="icons/mute-lock.svg" alt="" width="28" height="28">Mute Lock</h1>
+  <button id="refresh" type="button" title="Find players on this tab without reloading the page">Refresh</button>
+</header>
 <p role="status">Checking the current page…</p>
 <section id="player-controls" hidden>
   <div class="slider-head"><label for="player">Player volume</label><output for="player" id="player-level" aria-live="off"></output></div>
   <div class="slider-row">
-    <input id="player" type="range" min="0" max="100" step="1" value="100" disabled>
-    <button id="player-mute" class="mute" type="button" aria-label="Mute player" disabled>Mute</button>
+    <div class="level">
+      <input id="player" type="range" min="0" max="200" step="1" value="100" disabled>
+      <div class="scale"><span>0%</span>
+        <button type="button" id="player-native" title="Reset to 100%" disabled>100% native</button>
+        <span>200%</span>
+      </div>
+    </div>
+    <button id="player-mute" class="mute" type="button" aria-label="Mute player" disabled>
+      <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <path fill="currentColor" stroke="none" d="M1 7h4l5-4v14l-5-4H1z"/>
+        <path class="waves" d="M13 7q2 3 0 6m3-9q4 6 0 12"/>
+        <path class="cross" d="M13 8l5 5m0-5-5 5"/>
+      </svg>
+    </button>
+  </div>
+  <div class="transport" role="group" aria-label="Playback controls">
+    <button id="playback" type="button" title="Play" aria-label="Play" data-action="play" disabled>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path class="play" d="M4 1.5 14 8 4 14.5Z"/>
+        <path class="pause" d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/>
+      </svg>
+    </button>
+    <button id="back" type="button" aria-label="Skip backward" disabled>&lt;&lt;</button>
+    <select id="step" aria-label="Skip interval" title="Skip interval" disabled>
+      <option value="5">5 s</option>
+      <option value="10" selected>10 s</option>
+      <option value="20">20 s</option>
+      <option value="30">30 s</option>
+    </select>
+    <button id="forward" type="button" aria-label="Skip forward" disabled>&gt;&gt;</button>
+    <button id="pip" type="button" aria-label="Picture-in-picture" disabled>PiP</button>
   </div>
 </section>
 <section id="web-controls" hidden>
   <div class="slider-head"><label for="web">Web Audio volume</label><output for="web" id="web-level" aria-live="off"></output></div>
   <div class="slider-row">
-    <input id="web" type="range" min="0" max="100" step="1" value="100" aria-describedby="web-help" disabled>
-    <button id="web-mute" class="mute" type="button" aria-label="Mute Web Audio" disabled>Mute</button>
+    <div class="level">
+      <input id="web" type="range" min="0" max="200" step="1" value="100" aria-describedby="web-help" disabled>
+      <div class="scale"><span>0%</span>
+        <button type="button" id="web-native" title="Reset to 100%" disabled>100% native</button>
+        <span>200%</span>
+      </div>
+    </div>
+    <button id="web-mute" class="mute" type="button" aria-label="Mute Web Audio" disabled>
+      <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <path fill="currentColor" stroke="none" d="M1 7h4l5-4v14l-5-4H1z"/>
+        <path class="waves" d="M13 7q2 3 0 6m3-9q4 6 0 12"/>
+        <path class="cross" d="M13 8l5 5m0-5-5 5"/>
+      </svg>
+    </button>
   </div>
   <p id="web-help">100% keeps the site’s original level.</p>
 </section>

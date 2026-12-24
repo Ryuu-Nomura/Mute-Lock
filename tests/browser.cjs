@@ -9,7 +9,7 @@ const engine = process.argv[2] || 'chromium';
 const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../manifest.json')));
 assert.equal(manifest.content_scripts[0].run_at, 'document_start');
 assert.equal(manifest.content_scripts[0].world, 'MAIN');
-assert.deepEqual(manifest.content_scripts[0].js, ['player.js', 'web-audio.js']);
+assert.deepEqual(manifest.content_scripts[0].js, ['player.js', 'web-audio.js', 'pip.js', 'transport.js']);
 const code = manifest.content_scripts[0].js
   .map(file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8')).join('\n');
 assert.equal(manifest.content_scripts[0].all_frames, true);

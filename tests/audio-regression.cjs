@@ -192,12 +192,12 @@ async function main() {
   assert.notEqual(masterFor(late, 0), masterFor(bus, 0));
   assert.equal(p.control(null).count, 2);
   assert.equal(bus.gain.value, .47);
-  for (const bad of [null, undefined, -1, 101, 31.2, NaN, Infinity, false, '65', {}])
+  for (const bad of [null, undefined, -1, 201, 31.2, NaN, Infinity, false, '65', {}])
     assert.equal(p.control(bad).percent, 0, 'invalid volume must leave zero intact');
   assert.equal(page(p.storage).control(null).percent, 0);
   assert.equal(page().control(null).percent, 100);
   assert.equal(page(p.storage).control('unmute').percent, 31, 'recover the last nonzero level after reload');
-  for (const level of [1, 49, 100]) {
+  for (const level of [1, 49, 100, 101, 150, 200]) {
     p.control(level);
     assert.equal(p.control('mute').percent, 0);
     assert.equal(p.control('mute').percent, 0);

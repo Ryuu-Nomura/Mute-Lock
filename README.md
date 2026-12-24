@@ -1,24 +1,30 @@
 # <img src="icons/mute-lock.svg" width="32" height="32" align="middle" alt=""> Mute Lock
 
-Mute Lock protects HTML audio, video and Web Audio from automatic muting. It follows the main player through Twitch raids, clips and YouTube navigation. The toolbar popup offers separate volume controls for media players and Web Audio.
+Mute Lock protects HTML media and Web Audio from automatic muting. It follows the main player through Twitch raids, clips and YouTube navigation. The toolbar popup controls playback and adjusts player and Web Audio volume separately.
 
 ## Install
 
-[Download Mute-Lock-1.1.2.zip](https://github.com/Ryuu-Nomura/Mute-Lock/releases/download/v1.1.2/Mute-Lock-1.1.2.zip) and extract it. Disable older copies before loading this one, then reload open media tabs.
+[Download Mute-Lock-1.1.3.zip](https://github.com/Ryuu-Nomura/Mute-Lock/releases/download/v1.1.3/Mute-Lock-1.1.3.zip) and extract the ZIP. Disable older copies before loading this one.
 
-- **Firefox** — Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on** and choose the extracted `manifest.json`. Firefox removes temporary add-ons on restart.
+- **Firefox** — Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on** and choose the extracted `manifest.json`. Mute Lock requests a toolbar button on first installation. Firefox remembers previous toolbar placement and removes temporary add-ons on restart.
 - **Chrome and Edge** — Open the extensions page, enable **Developer mode**, choose **Load unpacked** and select the extracted folder.
+
+Open Mute Lock on the media tab. **Refresh** reconnects the controls and looks for players in accessible frames without reloading the page. A tab running an older audio hook or a Web Audio graph connected before installation may need one page reload for gain control.
+
+## Playback
+
+- Play or pause the selected media player. A single loaded, paused player can be resumed.
+- Choose **5, 10, 20 or 30 seconds** between `<<` and `>>` to skip backward or forward. The popup remembers the selection. The initial interval is 10 seconds. Live streams need a seekable window.
+- **PiP** uses native picture-in-picture when available. On compatible videos without native support, Mute Lock opens a mini-player that displays the original video without a second audio stream. If pop-ups are blocked, use **Pop out** on the in-page player. The fallback window may sit behind other windows.
 
 ## Volume controls
 
-Open the toolbar popup after playback starts. Reopen it if the site creates a new player.
+Both sliders run from **0% to 200%** in 1% steps. Select **100% native** under a slider to return to its original maximum without extra gain. Each mute button restores the previous level when unmuted. Moving a muted slider above zero also restores sound at the selected level.
 
-Each slider has its own **Mute** button. Select **Unmute** to restore that control’s previous level, even after closing and reopening the popup. Moving a muted slider above zero turns the sound back on at the chosen level.
+- **Player volume** uses the media element's normal volume up to 100%. The first request above 100% connects an eligible player to a dedicated Web Audio gain node. Returning to 100% sets the gain to 1. The node stays connected for the lifetime of the element. Lowering the site's own volume clears the boost.
+- **Web Audio volume** adjusts the final output of real-time Web Audio contexts in accessible frames. The setting applies to new connections too. The player's dedicated amplifier is excluded from this slider.
 
-- **Player volume** adjusts the selected audio or video element in 1% steps. Zero mutes it. A positive value sets the level and unmutes it. On general sites the slider appears when a single eligible player is playing.
-- **Web Audio volume** adjusts the final output of real-time Web Audio contexts in accessible frames. The range is 0–100%. At 100% the original mix is unchanged. At 50% the signal amplitude is halved. The setting also applies to new contexts in the same document.
-
-Both sliders can appear together. If a page routes its video through Web Audio, the two levels multiply. Leave Web Audio at 100% to use only the player slider.
+At 200%, the signal amplitude doubles (about +6 dB). Loud material can clip. Start with a small increase. Protected media, live capture and cross-origin sources without appropriate access can prevent player amplification. When the site already routes media through Web Audio, use the Web Audio slider if available.
 
 ## Mute protection
 
@@ -32,9 +38,9 @@ Zero selected in the popup is respected in Auto and Strict. **Alt + Shift + U** 
 
 ## Scope and privacy
 
-The extension runs on HTTP and HTTPS pages and frames with browser-granted access. It uses session storage for site settings in the tab and makes no network requests. It requires `activeTab` and `scripting`.
+The extension runs on HTTP and HTTPS pages and frames with browser-granted access. It keeps site volume and protection settings in session storage and the skip interval in extension local storage. It makes no network requests. It requires `activeTab` and `scripting`.
 
-Background protection intercepts page requests to suspend running Web Audio contexts connected to the audio destination. It leaves offline rendering and detected live-stream processing free to suspend. It does not start playback, override a browser tab mute or change the site's own audio fades. Site code can still pause media, stop sources, silence its own mix or close the context. Browser autoplay and tab-discard policies still apply.
+Background protection intercepts page requests to suspend running Web Audio contexts connected to the audio destination. It leaves offline rendering and detected live-stream processing free to suspend. Playback starts only on request. Browser tab mutes, autoplay rules and site audio fades still apply. Site code can still pause media, stop sources, silence its own mix or close the context.
 
 ## Tests
 
@@ -43,6 +49,7 @@ Run these checks from the repository root with Node.js 20 or newer. The regressi
 ```sh
 node tests/media-regression.cjs
 node tests/audio-regression.cjs
+node tests/boost.cjs
 node tests/popup-check.cjs
 ```
 

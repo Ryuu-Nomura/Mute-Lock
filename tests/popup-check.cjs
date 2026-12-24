@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const root = path.resolve(process.argv[2] || path.resolve(__dirname, '..'));
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+const transport = new vm.Script(fs.readFileSync(path.join(root, 'transport.js'), 'utf8'), {filename: 'transport.js'});
 const html = fs.readFileSync(path.join(root, 'panel.html'), 'utf8');
 const script = new vm.Script(fs.readFileSync(path.join(root, 'panel.js'), 'utf8'), {filename: 'panel.js'});
 const modes = ['auto', 'strict', 'off'];
@@ -15,6 +17,7 @@ function element(tag = '') {
     disabled: /\bdisabled\b/.test(tag), hidden: /\bhidden\b/.test(tag),
     value: tag.match(/value="(\d+)"/)?.[1] ?? '', textContent: '',
     setAttribute(key, value) { this[key] = String(value); },
+    getAttribute(key) { return this[key] ?? null; },
     removeAttribute(key) { delete this[key]; }
   };
 }
@@ -31,7 +34,21 @@ function frame(frameId, init = {}) {
     else state[field] = command;
   }
   const window = {};
-  if (!state.missing) {
+  state.context = vm.createContext({window});
+  // Use the real transport controller with a single simulated player per frame.
+  const video = {
+    get volume() { return state.player / 100; },
+    paused: false, ended: false, currentTime: 25, duration: 60,
+    pause() { this.paused = true; },
+    async play() { this.paused = false; }
+  };
+  state.video = video;
+  window[Symbol.for('mute-lock.target.v2')] = () => state.player === null ? null : video;
+  window[Symbol.for('mute-lock.pip.v2')] = {
+    state: () => !!state.pip,
+    toggle(m, enter) { state.pip = enter; return true; }
+  };
+  state.install = () => {
     window[Symbol.for('mute-lock.panel.v1')] = mode => {
       if (modes.includes(mode)) state.mode = mode;
       return state.mode;
@@ -41,17 +58,19 @@ function frame(frameId, init = {}) {
       return {percent: state.percent, count: state.count};
     };
     window[Symbol.for('mute-lock.media.v1')] = level => {
-      adjust('player', level);
+      if (level !== 'state') adjust('player', level);
       return state.player;
     };
-  }
-  state.context = vm.createContext({window});
+    transport.runInContext(state.context);
+  };
+  if (!state.missing) state.install();
   return state;
 }
 
 async function popup(namespace, frames, flags = {}) {
   const nodes = Object.fromEntries(Array.from(html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g),
     m => [m[1], element(m[0])]));
+  nodes.step.value = html.match(/<option value="(\d+)" selected>/)[1];
   for (const id of ['player','web']) {
     const section = html.split('<section id="'+id+'-controls"')[1]?.split('</section>')[0];
     assert.ok(section?.includes('id="'+id+'-mute"'), id+' mute must be inside its slider section');
@@ -67,22 +86,28 @@ async function popup(namespace, frames, flags = {}) {
   };
   let queries = 0;
   const api = {
+    runtime: {getManifest: () => manifest},
     tabs: {async query(opts) {
       queries++;
       return opts.active && opts.currentWindow ? [{id:77}] : [];
     }},
-    scripting: {async executeScript({target, func, args, world}) {
+    scripting: {async executeScript({target, func, files, args = [], world}) {
       calls.push({target:structuredClone(target), args:structuredClone(args), world});
       if (flags.denied || (target.allFrames && flags.rejectAllFrames)) throw Error('No permission');
       // Permit several input events to arrive while the first reply is pending.
       await new Promise(resolve => setImmediate(resolve));
       const selected = frames.filter(f => target.allFrames || (target.frameIds ?? [0]).includes(f.frameId));
-      return selected.map(f => {
+      return Promise.all(selected.map(async f => {
         const frameId = f.frameId;
         if (f.denied) return {frameId, error: {message:'No permission'}};
-        const result = vm.runInContext('('+func.toString()+')(...'+JSON.stringify(args)+')', f.context);
+        if (files) {
+          assert.deepEqual(files, manifest.content_scripts[0].js);
+          f.install();
+          return {frameId, result:null};
+        }
+        const result = await vm.runInContext('('+func.toString()+')(...'+JSON.stringify(args)+')', f.context);
         return {frameId, result:structuredClone(result)};
-      });
+      }));
     }}
   };
   await script.runInNewContext({document, [namespace]:api});
@@ -111,8 +136,8 @@ async function popup(namespace, frames, flags = {}) {
       assert.equal(mute.disabled, value === null, id+' mute availability');
       if (value === null) return;
       assert.equal(mute.hidden,false);
-      assert.equal(mute.textContent, value === 0 ? 'Unmute' : 'Mute', id+' mute label');
-      assert.equal(mute['aria-label'], mute.textContent + (id === 'web' ? ' Web Audio' : ' player'));
+      assert.equal(mute.title, (value === 0 ? 'Unmute' : 'Mute') + (id === 'web' ? ' Web Audio' : ' player'));
+      assert.equal(mute['aria-label'], mute.title);
       assert.equal(mute['data-muted'], String(value === 0));
       if (value !== 'Mixed') assert.equal(nodes[id].value, String(value));
       const label = value === 'Mixed' ? 'Mixed' : value+'%';
@@ -145,6 +170,17 @@ async function test(namespace) {
   ready.checkSlider('web',100);
   assert.deepEqual(ready.calls.map(c => c.args[1]),[null,71,0,51,100]);
   ready.checkTargets();
+  for (const id of ['web','player']) {
+    const tag = html.split('<input id="'+id+'"')[1].split('>')[0];
+    assert.match(tag, /min="0" max="200" step="1" value="100"/);
+  }
+  await ready.drag('web',200);
+  ready.checkSlider('web',200);
+  await ready.nodes['web-native'].onclick();
+  ready.checkSlider('web',100);
+  const reset = await popup(namespace,[frame(0,{player:30})]);
+  await reset.nodes['player-native'].onclick();
+  reset.checkSlider('player',100);
 
   const top = frame(0,{percent:56, count:1}), sub = frame(9,{mode:'strict', percent:92, count:2, player:18});
   const mixed = await popup(namespace, [sub, frame(12,{missing:true}), top, frame(4,{denied:true})]);
@@ -158,7 +194,7 @@ async function test(namespace) {
   assert.deepEqual([top.percent,sub.percent,sub.player],[0,0,18]);
   await mixed.drag('player',64);
   assert.deepEqual([top.player,sub.player],[null,64]);
-  assert.deepEqual(mixed.calls.filter(c=>c.args[2]!==null).map(c=>c.target),[{tabId:77,frameIds:[9]}]);
+  assert.deepEqual(mixed.calls.filter(c=>c.args[2]!=null).map(c=>c.target),[{tabId:77,frameIds:[9]}]);
   for (const mode of ['strict','off','auto']) {
     await mixed.mode(mode);
     mixed.checkMode(mode);
@@ -199,10 +235,10 @@ async function test(namespace) {
   assert.deepEqual([embedded.player,embedded.percent,host.percent],[37,81,29]);
   for (const [panel,command] of [[both,'mute'],[reopened,'unmute']]) {
     assert.deepEqual(panel.calls.filter(c=>c.args[2]!==null),[
-      {target:{tabId:77,frameIds:[6]},args:[null,null,command],world:'MAIN'}
+      {target:{tabId:77,frameIds:[6]},args:[null,null,command,null],world:'MAIN'}
     ]);
     assert.deepEqual(panel.calls.filter(c=>c.args[1]!==null),[
-      {target:{tabId:77,allFrames:true},args:[null,command,null],world:'MAIN'}
+      {target:{tabId:77,allFrames:true},args:[null,command,null,null],world:'MAIN'}
     ]);
     panel.checkTargets();
   }
@@ -224,7 +260,7 @@ async function test(namespace) {
   ambiguous.checkSlider('player',null);
   ambiguous.checkSlider('web',null);
   ambiguous.checkMode('auto');
-  const unavailable = await popup(namespace,[frame(0,{player:120, percent:80, count:-1})]);
+  const unavailable = await popup(namespace,[frame(0,{player:220, percent:80, count:-1})]);
   unavailable.checkSlider('player',null);
   unavailable.checkSlider('web',null);
 
@@ -248,6 +284,35 @@ async function test(namespace) {
     denied.checkSlider('web',null);
     assert.match(denied.status.textContent,/site access/i);
   }
-  console.log('PASS mocked '+namespace+' popup, independent mute and restore after reopening, unordered frames, preselection, rapid input, player targeting, modes, denied access and fallback');
+  // A denied frame must not hide a permitted player after Refresh or seeking.
+  const frames = [frame(0),frame(4,{denied:true})];
+  const controls = await popup(namespace,frames);
+  controls.checkSlider('player',null);
+  const late = frame(3,{missing:true,player:43});
+  late.video.paused = true;
+  frames.push(late);
+  const {refresh,playback,step,back,forward,pip} = controls.nodes;
+  await refresh.onclick();
+  controls.checkSlider('player',43);
+  assert.equal(playback['data-action'],'play');
+  assert.equal(step.disabled,false);
+  await forward.onclick();
+  assert.equal(late.video.currentTime,35);
+  step.value = '30';
+  step.onchange();
+  await forward.onclick();
+  assert.equal(late.video.currentTime,60);
+  await back.onclick();
+  await back.onclick();
+  assert.equal(late.video.currentTime,0);
+  assert.equal(late.video.paused,true);
+  await playback.onclick();
+  assert.equal(playback['data-action'],'pause');
+  await pip.onclick();
+  assert.equal(pip['aria-pressed'],'true');
+  await refresh.onclick();
+  assert.equal(late.video.paused,false);
+  controls.checkSlider('player',43);
+  console.log('PASS mocked '+namespace+' popup, refresh, playback, seek, PiP, independent mute and restore after reopening, unordered frames, preselection, rapid input, player targeting, modes, denied access and fallback');
 }
 (async () => { await test('browser'); await test('chrome'); })().catch(e => {console.error(e);process.exitCode=1;});

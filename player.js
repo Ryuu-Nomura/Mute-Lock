@@ -1,8 +1,10 @@
 (() => {
   'use strict';
   const key = Symbol.for('mute-lock.installed.v1');
-  if (window[key] || !window.HTMLMediaElement) return;
-  Object.defineProperty(window, key, { value: true });
+  const mediaKey = Symbol.for('mute-lock.media.v1');
+  const targetKey = Symbol.for('mute-lock.target.v2');
+  const attached = !!window[key];
+  if (!window.HTMLMediaElement || window[targetKey]) return;
 
   // Use 'strict' here to start in strict mode everywhere. See the notes about previews.
   const DEFAULT_MODE = 'auto';
@@ -23,6 +25,7 @@
     'ytd-moving-thumbnail-renderer', 'ytd-rich-item-renderer', '.ytp-inline-preview-ui',
     '[data-a-target*="preview" i]', '.preview-card', '.tw-tower'
   ].join(',');
+
   const controls = [
     '.ytp-mute-button', '.ytp-volume-panel', '.ytp-volume-slider',
     '[data-a-target="player-mute-unmute-button"]', '[data-a-target="player-volume-slider"]',
@@ -43,6 +46,35 @@
   let gesture = null;
   let notice;
   let lastSaved = '';
+
+  // Each popup action asks for a fresh target. Tabs from previous builds
+  // can share this selector without installing the mute hooks a second time.
+  function target() {
+    if (dedicated) {
+      const m = selectPlayer();
+      if (!attached && mode !== 'off' && m !== primary) refresh();
+      return m;
+    }
+    const all = Array.from(document.querySelectorAll(mediaSelector)).filter(el =>
+      el.isConnected && !liveStream(el) && !el.closest(previewSelector));
+    const active = all.filter(el => !el.paused && !el.ended);
+    const playing = active.filter(el =>
+      !el.muted || local.has(el) || panelMutes.has(el) || el.controls);
+    if (playing.length) return playing.length === 1 ? playing[0] : null;
+    // Only the original controller knows about a deliberate popup mute on
+    // players with custom controls. Don't mistake that player for a preview.
+    if (attached && active.length === 1 && window[mediaKey]?.('state') != null) return active[0];
+    const last = window[Symbol.for('mute-lock.transport.v2')]?.lastPaused?.();
+    if (last && last.paused && all.includes(last)) return last;
+    // An externally paused player can be resumed too. Ignore unloaded
+    // placeholders, silent autoplay previews, calls and ambiguous choices.
+    const paused = all.filter(el => (el.paused || el.ended) &&
+      (el.readyState >= 1 || el.currentSrc) && (el.controls || !el.muted || el.played?.length));
+    return paused.length === 1 ? paused[0] : null;
+  }
+  Object.defineProperty(window, targetKey, {value:target});
+  if (attached) return;
+  Object.defineProperty(window, key, { value: true });
 
   // Only the selected YouTube/Twitch player shares settings across player swaps.
   try {
@@ -85,12 +117,12 @@
   // Only watch CSS changes on the relevant ancestors while players overlap.
   const overlap = new MutationObserver(() => refresh());
   function selectPlayer() {
-    overlap.disconnect();
+    if (!attached) overlap.disconnect();
     const players = Array.from(document.querySelectorAll('video')).filter(candidate);
     if (players.length < 2) return players[0] || null;
     // Prefer the visible, recognized player, then playback, with a stable tie.
     function score(m) {
-      for (let el = m; el && el !== document.body; el = el.parentElement)
+      for (let el = m; !attached && el && el !== document.body; el = el.parentElement)
         overlap.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
       const rect = m.getBoundingClientRect();
       const visible = rect.width && rect.height &&
@@ -347,19 +379,9 @@
 
   // Offer a separate player control only where the target is unambiguous.
   // Never convert media elements to Web Audio, which can silence CORS media.
-  Object.defineProperty(window, Symbol.for('mute-lock.media.v1'), {
+  Object.defineProperty(window, mediaKey, {
     value(percent) {
-      let m;
-      if (dedicated) {
-        // Clip feeds can keep the previous video in the DOM after a swipe.
-        m = selectPlayer();
-        if (mode !== 'off' && m !== primary) refresh();
-      } else {
-        const playing = Array.from(document.querySelectorAll(mediaSelector)).filter(el =>
-          !el.paused && !el.ended && !liveStream(el) && !el.closest(previewSelector) &&
-          (!el.muted || local.has(el) || panelMutes.has(el) || el.controls));
-        if (playing.length === 1) m = playing[0];
-      }
+      const m = target();
       if (!m || liveStream(m)) return null;
       // Save the exact native level, including adjustments made outside
       // the popup. Twitch and YouTube can swap elements while muted.
@@ -404,5 +426,17 @@
       return mode;
     }
   });
+  // A manual Refresh can attach to an already playing YouTube/Twitch tab.
+  // Treat its current mute and level as deliberate, not a fresh autoplay.
+  if (dedicated && mode === 'auto' && document.readyState && document.readyState !== 'loading') {
+    primary = selectPlayer();
+    if (primary) {
+      if (primary.volume > 0) shared.level = primary.volume;
+      if (!primary.muted && primary.volume > 0) delete shared.panelMute;
+      shared.manual = !shared.panelMute && (primary.muted || primary.volume === 0);
+      save();
+      return;
+    }
+  }
   refresh();
 })();

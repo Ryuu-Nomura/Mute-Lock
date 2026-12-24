@@ -17,7 +17,7 @@
 
   const storageKey = 'mute-lock:web-audio:v1';
   const restoreKey = storageKey + ':restore';
-  const valid = value => Number.isInteger(value) && value >= 0 && value <= 100;
+  const valid = value => Number.isInteger(value) && value >= 0 && value <= 200;
   let percent = 100, lastPositive = 25;
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey));
@@ -146,6 +146,100 @@
     return { percent, count };
   }
 
+  // No audio graph for an ordinary HTML player until the first deliberate
+  // request above 100%. Once attached, the browser binds the source to this
+  // element for its lifetime. Return to gain 1 rather than disconnecting it.
+  const boosted = new WeakMap();
+  const findPlayer = window[Symbol.for('mute-lock.target.v2')];
+  const mediaVolume = window[Symbol.for('mute-lock.media.v1')];
+  let amplifier;
+
+  function eligible(m) {
+    if (!m.isConnected || m.srcObject || m.mediaKeys || m.readyState < 1 || !m.currentSrc) return false;
+    if (!boosted.has(m) && m.mozAudioCaptured) return false;
+    // A cross-origin source without CORS approval would become silent.
+    try {
+      const url = new URL(m.currentSrc);
+      return (url.origin !== 'null' && url.origin === location.origin) ||
+        url.protocol === 'data:' ||
+        (['http:','https:'].includes(url.protocol) && typeof m.crossOrigin === 'string');
+    } catch { return false; }
+  }
+
+  function applyGain(info, percent) {
+    if (info.percent === percent) return;
+    const param = info.gain.gain;
+    const now = info.gain.context.currentTime;
+    const current = param.value;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(current, now);
+    param.linearRampToValueAtTime(percent / 100, now + 0.015);
+    info.percent = percent;
+  }
+
+  function attach(m) {
+    if (boosted.has(m)) return boosted.get(m);
+    const gain = amplifier.createGain();
+    gain.gain.value = 1;
+    // Use the original connect method. The site's Web Audio master must
+    // never multiply the same player's gain a second time.
+    connect.call(gain, amplifier.destination);
+    let source;
+    try {
+      source = amplifier.createMediaElementSource(m);
+      connect.call(source, gain);
+    } catch (e) {
+      if (source) connect.call(source, amplifier.destination);
+      disconnect.call(gain);
+      throw e;
+    }
+    const info = {source, gain, percent:100};
+    boosted.set(m, info);
+    const reset = () => applyGain(info, 100);
+    m.addEventListener('volumechange', () => { if (m.volume < 1) reset(); });
+    m.addEventListener('emptied', reset);
+    m.addEventListener('loadstart', reset);
+    return info;
+  }
+
+  function playerLevel(m) {
+    if (m.muted) return 0;
+    const info = boosted.get(m);
+    if (info && m.volume < 1) applyGain(info, 100);
+    return m.volume === 1 && info ? info.percent : Math.round(m.volume * 100);
+  }
+
+  async function setPlayer(m, value) {
+    if (!m || findPlayer() !== m) return null;
+    const info = boosted.get(m);
+    if (!valid(value) || value <= 100) {
+      if (!valid(value) && value !== 'mute' && value !== 'unmute') return playerLevel(m);
+      if (info && value > 0) applyGain(info, 100);
+      if (mediaVolume(value) == null) return null;
+      return playerLevel(m);
+    }
+    if (!eligible(m)) return 'This source cannot be boosted safely. Native volume is unchanged.';
+    try {
+      if (!amplifier) amplifier = new Audio();
+      if (amplifier.state !== 'running') {
+        let timer;
+        try {
+          await Promise.race([amplifier.resume(), new Promise(resolve => {
+            timer = setTimeout(resolve, 650);
+          })]);
+        } finally { clearTimeout(timer); }
+        if (amplifier.state !== 'running') return 'Start playback on the page, then try boosting again.';
+      }
+      if (findPlayer() !== m || !eligible(m)) return 'Player changed. Click Refresh.';
+      const route = attach(m);
+      if (mediaVolume(100) !== 100) return 'The player did not accept full volume.';
+      applyGain(route, value);
+      return playerLevel(m);
+    } catch {
+      return 'Boost unavailable for this player. Use Web Audio volume if available.';
+    }
+  }
+
   // Leave all three methods alone if another extension has locked one.
   const hooks = [[nodes, 'connect', patchedConnect], [nodes, 'disconnect', patchedDisconnect],
                  [proto, 'suspend', patchedSuspend]];
@@ -161,6 +255,12 @@
   } catch {
     hooks.forEach(([obj, name], i) => {
       try { Object.defineProperty(obj, name, originals[i]); } catch { /* already locked */ }
+    });
+    return;
+  }
+  if (typeof findPlayer === 'function' && typeof mediaVolume === 'function') {
+    Object.defineProperty(window, Symbol.for('mute-lock.boost.v1'), {
+      value: Object.freeze({level: playerLevel, set: setPlayer})
     });
   }
 })();

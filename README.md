@@ -1,4 +1,4 @@
-# Mute Lock
+# <img src="icons/mute-lock.svg" width="32" height="32" align="middle" alt=""> Mute Lock
 
 A standalone Chrome and Edge extension that blocks automatic muting and zero-volume changes on HTML audio and video players. It follows the main player across Twitch raids and YouTube navigation.
 

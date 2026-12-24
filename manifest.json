@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Mute Lock",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Stops automatic HTML media mutes and zero-volume changes. Follows the main YouTube or Twitch player across navigation.",
   "content_scripts": [
     {
@@ -20,10 +20,27 @@
   "minimum_chrome_version": "111",
   "action": {
     "default_popup": "panel.html",
-    "default_title": "Mute Lock"
+    "default_title": "Mute Lock",
+    "default_icon": {
+      "16": "icons/mute-lock-16.png",
+      "24": "icons/mute-lock-24.png",
+      "32": "icons/mute-lock-32.png",
+      "48": "icons/mute-lock-48.png",
+      "64": "icons/mute-lock-64.png"
+    }
   },
   "permissions": [
     "activeTab",
     "scripting"
-  ]
+  ],
+  "icons": {
+    "16": "icons/mute-lock-16.png",
+    "24": "icons/mute-lock-24.png",
+    "32": "icons/mute-lock-32.png",
+    "48": "icons/mute-lock-48.png",
+    "64": "icons/mute-lock-64.png",
+    "96": "icons/mute-lock-96.png",
+    "128": "icons/mute-lock-128.png",
+    "256": "icons/mute-lock-256.png"
+  }
 }

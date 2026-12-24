@@ -6,7 +6,7 @@
 *{box-sizing:border-box}
 body{margin:0;padding:20px;width:326px;background:#10171c;color:#f3f7fa;font:14px/1.45 system-ui,sans-serif}
 header,footer{display:flex;align-items:center;justify-content:space-between}
-h1{font-size:21px;letter-spacing:-.6px;margin:0}
+h1{display:flex;align-items:center;gap:9px;font-size:21px;letter-spacing:-.6px;margin:0}
 small{font-size:11px;letter-spacing:1.2px;color:#96b8bf;text-transform:uppercase}
 p{color:#bfd0d5;margin:6px 0 17px;font-size:13px}
 button{position:relative;display:block;width:100%;text-align:left;background:#1c282f;border:1px solid #34424a;color:inherit;font:600 15px system-ui;padding:11px 13px;border-radius:9px;margin-bottom:8px;cursor:pointer}
@@ -18,7 +18,7 @@ button:focus-visible{outline:2px solid white}
 button:disabled{opacity:.5;cursor:default}
 footer{padding-top:9px;color:#a6bdc6;font-size:11px}
 </style>
-<header><h1>Mute Lock</h1><small>This tab</small></header>
+<header><h1><img src="icons/mute-lock.svg" alt="" width="28" height="28">Mute Lock</h1><small>This tab</small></header>
 <p role="status">Checking the current page…</p>
 <button disabled data-mode="auto">Auto<span>Block automatic mutes. Keep manual controls.</span></button>
 <button disabled data-mode="strict">Strict<span>Block manual mutes too. Previews on other sites may become audible.</span></button>

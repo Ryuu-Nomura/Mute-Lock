@@ -6,11 +6,12 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const playwright = require('playwright');
 const engine = process.argv[2] || 'chromium';
-const code = fs.readFileSync(path.resolve(__dirname, '../player.js'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../manifest.json')));
 assert.equal(manifest.content_scripts[0].run_at, 'document_start');
 assert.equal(manifest.content_scripts[0].world, 'MAIN');
-assert.deepEqual(manifest.content_scripts[0].js, ['player.js']);
+assert.deepEqual(manifest.content_scripts[0].js, ['player.js', 'web-audio.js']);
+const code = manifest.content_scripts[0].js
+  .map(file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8')).join('\n');
 assert.equal(manifest.content_scripts[0].all_frames, true);
 
 // A quiet, local PCM tone gives the real media pipeline an audio track.

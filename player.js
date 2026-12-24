@@ -34,6 +34,7 @@
   const proto = HTMLMediaElement.prototype;
   const native = Object.getOwnPropertyDescriptors(proto);
   const local = new WeakMap();
+  const panelMutes = new WeakSet();
   const attributeChanges = new WeakMap();
   const shared = { level: 0, manual: false };
   let mode = DEFAULT_MODE;
@@ -51,6 +52,7 @@
       if (Number.isFinite(saved.level) && saved.level > 0 && saved.level <= 1)
         shared.level = saved.level;
       shared.manual = mode === 'auto' && saved.manual === true;
+      if (saved.panelMute === true) shared.panelMute = true;
     }
   } catch { /* Blocked or unavailable storage. Use memory for this document. */ }
 
@@ -61,8 +63,12 @@
     try { sessionStorage.setItem(storageKey, data); } catch { /* optional */ }
   }
 
+  function liveStream(m) {
+    return !!m.srcObject && typeof MediaStream !== 'undefined' && m.srcObject instanceof MediaStream;
+  }
+
   function candidate(m) {
-    if (m.localName !== 'video' || !m.isConnected || m.closest(previewSelector)) return false;
+    if (liveStream(m) || m.localName !== 'video' || !m.isConnected || m.closest(previewSelector)) return false;
     if (youtube) {
       const reel = m.closest('ytd-reel-video-renderer,ytm-reel-item-renderer');
       if (reel) return reel.getAttribute('aria-hidden') !== 'true' &&
@@ -113,10 +119,10 @@
       return m === primary ? shared : null;
     }
     // Leave initially silent autoplay and local call previews alone on other sites.
-    if (m.srcObject && typeof MediaStream !== 'undefined' && m.srcObject instanceof MediaStream)
+    if (liveStream(m))
       return null;
     if (!m.isConnected && !m.currentSrc && !m.src && m.paused) return null;
-    if (!local.has(m) && (mode === 'strict' || (!m.paused && !m.muted && m.volume > 0)))
+    if (!local.has(m) && (mode === 'strict' || panelMutes.has(m) || (!m.paused && !m.muted && m.volume > 0)))
       local.set(m, { level: m.muted && m.volume === 1 ? 0 : m.volume, manual: false });
     return local.get(m);
   }
@@ -143,6 +149,16 @@
     if (!state || mode === 'off') return;
     const silent = m.muted || m.volume === 0;
     const intentional = userAction(m);
+    // A zero chosen in the extension is deliberate even in Strict. Use
+    // the native mute to keep the player's last non-zero volume intact.
+    if (state.panelMute || panelMutes.has(m)) {
+      if (!intentional || silent) {
+        write(m, 'muted', true);
+        return;
+      }
+      panelMutes.delete(m);
+      delete state.panelMute;
+    }
     if (intentional) {
       if (m === primary) heldMute = false;
       if (silent !== state.manual) gesture = null;
@@ -276,7 +292,7 @@
     watchMedia();
     save();
     refresh();
-    feedback({ off: 'Off', auto: 'Auto', strict: 'Strict · mute blocked' }[mode]);
+    if (window === window.top) feedback({ off: 'Off', auto: 'Auto', strict: 'Strict · mute blocked' }[mode]);
   }
 
   function controlTarget(target) {
@@ -328,6 +344,47 @@
       allow(controlTarget(t));
     }
   }, true);
+
+  // Offer a separate player control only where the target is unambiguous.
+  // Never convert media elements to Web Audio, which can silence CORS media.
+  Object.defineProperty(window, Symbol.for('mute-lock.media.v1'), {
+    value(percent) {
+      let m;
+      if (dedicated) {
+        // Clip feeds can keep the previous video in the DOM after a swipe.
+        m = selectPlayer();
+        if (mode !== 'off' && m !== primary) refresh();
+      } else {
+        const playing = Array.from(document.querySelectorAll(mediaSelector)).filter(el =>
+          !el.paused && !el.ended && !liveStream(el) && !el.closest(previewSelector) &&
+          (!el.muted || local.has(el) || panelMutes.has(el) || el.controls));
+        if (playing.length === 1) m = playing[0];
+      }
+      if (!m || liveStream(m)) return null;
+      if (Number.isInteger(percent) && percent >= 0 && percent <= 100) {
+        gesture = null;
+        heldMute = false;
+        if (dedicated) {
+          shared.manual = false;
+          if (percent === 0) shared.panelMute = true;
+          else delete shared.panelMute;
+        } else {
+          if (percent === 0) panelMutes.add(m);
+          else panelMutes.delete(m);
+          local.delete(m);
+        }
+        if (percent === 0) write(m, 'muted', true);
+        else {
+          write(m, 'volume', percent / 100);
+          write(m, 'muted', false);
+          if (dedicated) shared.level = m.volume;
+        }
+        if (dedicated) save();
+        sync(m, profile(m));
+      }
+      return m.muted ? 0 : Math.round(m.volume * 100);
+    }
+  });
 
   // The toolbar reads and changes the mode in this document only.
   Object.defineProperty(window, Symbol.for('mute-lock.panel.v1'), {

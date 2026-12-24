@@ -4,25 +4,42 @@
 <title>Mute Lock</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:20px;width:326px;background:#10171c;color:#f3f7fa;font:14px/1.45 system-ui,sans-serif}
-header,footer{display:flex;align-items:center;justify-content:space-between}
+[hidden]{display:none!important}
+body{margin:0;padding:18px 20px;width:338px;background:#10171c;color:#f3f7fa;font:14px/1.45 system-ui,sans-serif;color-scheme:dark}
+header,footer,.slider-head{display:flex;align-items:center;justify-content:space-between}
 h1{display:flex;align-items:center;gap:9px;font-size:21px;letter-spacing:-.6px;margin:0}
-small{font-size:11px;letter-spacing:1.2px;color:#96b8bf;text-transform:uppercase}
-p{color:#bfd0d5;margin:6px 0 17px;font-size:13px}
-button{position:relative;display:block;width:100%;text-align:left;background:#1c282f;border:1px solid #34424a;color:inherit;font:600 15px system-ui;padding:11px 13px;border-radius:9px;margin-bottom:8px;cursor:pointer}
+small,h2{font-size:11px;letter-spacing:1.2px;color:#96b8bf;text-transform:uppercase;font-weight:600}
+h2{margin:14px 0 9px}
+p{color:#bfd0d5;margin:5px 0 12px;font-size:13px}
+button{position:relative;display:block;width:100%;text-align:left;background:#1c282f;border:1px solid #34424a;color:inherit;font:600 15px system-ui;padding:10px 13px;border-radius:9px;margin-bottom:8px;cursor:pointer}
 button span{display:block;font:12px/1.5 system-ui;color:#bfd0d5;margin-top:3px}
 button[aria-pressed=true]{border-color:#6ce5c7;color:#83f4d6;background:#153333}
-button[aria-pressed=true]::after{content:"Selected";position:absolute;right:13px;top:13px;font:12px system-ui}
+button[aria-pressed=true]::after{content:"Selected";position:absolute;right:13px;top:12px;font:12px system-ui}
 button:hover{border-color:#adddd7}
-button:focus-visible{outline:2px solid white}
-button:disabled{opacity:.5;cursor:default}
-footer{padding-top:9px;color:#a6bdc6;font-size:11px}
+button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+section{border-bottom:1px solid #34424a;padding:5px 0 10px;margin:0 0 8px}
+.slider-head{font-weight:600;font-size:15px}
+output{font-variant-numeric:tabular-nums;color:#83f4d6}
+input{width:100%;margin:3px 0 0;display:block;height:25px;accent-color:#6ce5c7;cursor:pointer}
+section p{font-size:12px;margin:0}
+footer{padding-top:8px;color:#a6bdc6;font-size:11px}
 </style>
 <header><h1><img src="icons/mute-lock.svg" alt="" width="28" height="28">Mute Lock</h1><small>This tab</small></header>
 <p role="status">Checking the current page…</p>
-<button disabled data-mode="auto">Auto<span>Block automatic mutes. Keep manual controls.</span></button>
-<button disabled data-mode="strict">Strict<span>Block manual mutes too. Previews on other sites may become audible.</span></button>
-<button disabled data-mode="off">Off<span>Let the page control sound.</span></button>
+<section id="player-controls" hidden>
+  <div class="slider-head"><label for="player">Player volume</label><output for="player" id="player-level" aria-live="off"></output></div>
+  <input id="player" type="range" min="0" max="100" step="1" value="100" disabled>
+</section>
+<section id="web-controls" hidden>
+  <div class="slider-head"><label for="web">Web Audio volume</label><output for="web" id="web-level" aria-live="off"></output></div>
+  <input id="web" type="range" min="0" max="100" step="1" value="100" aria-describedby="web-help" disabled>
+  <p id="web-help">100% keeps the site’s original level.</p>
+</section>
+<h2>Mute protection</h2>
+<button disabled data-mode="auto">Auto<span>Block automatic mutes and keep Web Audio playing in background tabs.</span></button>
+<button disabled data-mode="strict">Strict<span>Also block manual player mutes. Previews may become audible.</span></button>
+<button disabled data-mode="off">Off<span>Allow site mutes and pauses. Keep the selected volume.</span></button>
 <footer><span>Strict · Alt + Shift + U</span><span>Off · Alt + Shift + L</span></footer>
 <script src="panel.js"></script>
 </html>

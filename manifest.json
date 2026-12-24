@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Mute Lock",
-  "version": "1.1.1",
-  "description": "Stops automatic HTML media mutes and zero-volume changes. Follows the main YouTube or Twitch player across navigation.",
+  "version": "1.1.2",
+  "description": "Blocks automatic media mutes and background Web Audio suspension. Adjust Web Audio volume per tab.",
   "content_scripts": [
     {
       "matches": [
@@ -10,7 +10,8 @@
         "https://*/*"
       ],
       "js": [
-        "player.js"
+        "player.js",
+        "web-audio.js"
       ],
       "world": "MAIN",
       "run_at": "document_start",

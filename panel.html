@@ -32,12 +32,15 @@ output[data-boost=true]{color:#ffcf87}
 input{width:100%;min-width:0;margin:0;display:block;height:26px;accent-color:#6ce5c7;cursor:pointer}
 .slider-row button,.transport button{flex:none;width:32px;height:28px;display:grid;place-items:center;margin:0;font:600 12px system-ui;padding:0;border-radius:6px}
 .slider-row .mute{width:30px}
-#pip{width:44px}
-.transport{display:flex;align-items:center;gap:7px;margin-top:8px}
-.transport #back,.transport #forward{width:42px;letter-spacing:-1px;font-size:14px}
+#pip{width:38px}
+.transport{display:flex;align-items:center;gap:5px;margin-top:8px}
+.transport #back,.transport #forward{width:34px;letter-spacing:-1px;font-size:14px}
 .transport #back{margin-left:auto}
-.transport #pip{margin-left:auto}
-.transport select{height:28px;min-width:66px;border:1px solid #34424a;background:#1c282f;color:inherit;padding:0 5px;border-radius:6px;font:600 12px system-ui;cursor:pointer}
+.transport #forward{margin-right:auto}
+.transport select{flex:none;min-width:0;height:28px;border:1px solid #34424a;background:#1c282f;color:inherit;padding:0 3px;border-radius:6px;font:600 12px system-ui;cursor:pointer}
+.transport select:disabled{opacity:.55;cursor:default}
+#step{width:50px;font-variant-numeric:tabular-nums}
+#unit{width:85px}
 #playback[data-action=play] .pause,#playback[data-action=pause] .play{display:none}
 .mute[data-muted=true] .waves,.mute:not([data-muted=true]) .cross{display:none}
 .mute[data-muted=true]{color:#ffdfac;background:#3e3020;border-color:#c59b64}
@@ -76,10 +79,12 @@ footer{padding-top:3px;color:#a6bdc6;font-size:11px}
     </button>
     <button id="back" type="button" aria-label="Skip backward" disabled>&lt;&lt;</button>
     <select id="step" aria-label="Skip interval" title="Skip interval" disabled>
-      <option value="5">5 s</option>
-      <option value="10" selected>10 s</option>
-      <option value="30">30 s</option>
-      <option value="60">60 s</option>
+      <option value="10" selected>10</option>
+    </select>
+    <select id="unit" aria-label="Skip unit" title="Skip unit" disabled>
+      <option value="seconds" selected>Seconds</option>
+      <option value="minutes">Minutes</option>
+      <option value="hours">Hours</option>
     </select>
     <button id="forward" type="button" aria-label="Skip forward" disabled>&gt;&gt;</button>
     <button id="pip" type="button" aria-label="Picture-in-picture" disabled>PiP</button>

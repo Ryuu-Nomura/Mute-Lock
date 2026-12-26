@@ -70,6 +70,8 @@ function frame(frameId, init = {}) {
 async function popup(namespace, frames, flags = {}) {
   const nodes = Object.fromEntries(Array.from(html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g),
     m => [m[1], element(m[0])]));
+  class Option {constructor(text,value){this.text=text;this.value=value;}}
+  nodes.step.replaceChildren = function(...opts){this.options=opts;};
   nodes.step.value = html.match(/<option value="(\d+)" selected>/)[1];
   for (const id of ['player','web']) {
     const section = html.split('<section id="'+id+'-controls"')[1]?.split('</section>')[0];
@@ -111,7 +113,7 @@ async function popup(namespace, frames, flags = {}) {
     }}
   };
   const animationFrames = new Set();
-  await script.runInNewContext({document, [namespace]:api, setTimeout,
+  await script.runInNewContext({document,Option, [namespace]:api, setTimeout,
     requestAnimationFrame(fn) { animationFrames.add(fn); return fn; },
     cancelAnimationFrame(fn) { animationFrames.delete(fn); }
   });
@@ -327,7 +329,7 @@ async function test(namespace) {
   await back.onclick();
   await back.onclick();
   assert.equal(late.video.currentTime,0);
-  assert.deepEqual(Array.from(html.matchAll(/<option value="(\d+)"/g),m=>m[1]), ['5','10','30','60']);
+  assert.deepEqual(step.options.map(o=>o.value),['5','10','20','30','40','60']);
   late.video.duration = 180;
   step.value = '60';
   step.onchange();

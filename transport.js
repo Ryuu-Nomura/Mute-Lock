@@ -25,8 +25,13 @@
     return ranges;
   }
 
+  const skips = new Set([
+    5, 10, 20, 30, 40, 60,
+    3*60, 10*60, 30*60, 60*60,
+    3*3600, 6*3600, 10*3600
+  ]);
   function seek(m, delta) {
-    if (![5,10,30,60].includes(Math.abs(delta)) || !Number.isFinite(m.currentTime)) return false;
+    if (!skips.has(Math.abs(delta)) || !Number.isFinite(m.currentTime)) return false;
     const available = ranges(m);
     if (!available.length) return 'This stream has no seekable range.';
     const goal = m.currentTime + delta;
@@ -78,6 +83,6 @@
   }
 
   Object.defineProperty(window, key, {configurable:true, value:Object.freeze({
-    state, run, volume, lastPaused: () => last?.deref()
+    state, run, volume, skipIntervalCount:skips.size, lastPaused: () => last?.deref()
   })});
 })();

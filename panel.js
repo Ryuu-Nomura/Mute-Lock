@@ -9,26 +9,56 @@ const fields = ['player', 'web'];
 let tabId, playerFrame = null;
 let busy = false;
 let actionError;
-const transportButtons = ['playback','back','step','forward','pip'].map(get);
+const transportButtons = ['playback','back','step','unit','forward','pip'].map(get);
 const step = get('step');
-const intervals = ['5','10','30','60'];
+const unit = get('unit');
+const intervals = {
+  seconds: {scale:1, values:[5,10,20,30,40,60], selected:10},
+  minutes: {scale:60, values:[3,10,30,60], selected:3},
+  hours: {scale:3600, values:[3,6,10], selected:3}
+};
+const skipKey = 'mute-lock.skip-seconds';
+// All thirteen intervals have unique second counts, including 60 s and 60 min.
+// The existing setting can restore both selectors without a storage migration.
+unit.value = 'seconds';
+try {
+  const saved = localStorage.getItem(skipKey);
+  for (const [name, group] of Object.entries(intervals)) {
+    const match = group.values.find(value => String(value * group.scale) === saved);
+    if (match !== undefined) {
+      unit.value = name;
+      group.selected = match;
+      break;
+    }
+  }
+} catch { /* Use 10 seconds if storage is disabled. */ }
+function setStepOptions() {
+  const group = intervals[unit.value];
+  step.replaceChildren(...group.values.map(n => new Option(String(n), String(n))));
+  step.value = String(group.selected);
+}
+function skipSeconds() {
+  return Number(step.value) * intervals[unit.value].scale;
+}
 function describeStep() {
   for (const [id, direction] of [['back','backward'],['forward','forward']]) {
-    const label = 'Skip ' + direction + ' ' + step.value + ' seconds';
+    const label = 'Skip ' + direction + ' ' + step.value + ' ' + unit.value;
     get(id).title = label;
     get(id).setAttribute('aria-label', label);
   }
 }
-try {
-  const last = localStorage.getItem('mute-lock.skip-seconds');
-  if (intervals.includes(last)) step.value = last;
-} catch { /* The HTML default works with storage disabled. */ }
-describeStep();
-step.onchange = () => {
-  if (!intervals.includes(step.value)) step.value = '10';
+function rememberStep() {
+  intervals[unit.value].selected = Number(step.value);
   describeStep();
-  try { localStorage.setItem('mute-lock.skip-seconds', step.value); } catch {}
+  try { localStorage.setItem(skipKey, String(skipSeconds())); } catch {}
+}
+setStepOptions();
+describeStep();
+unit.onchange = () => {
+  setStepOptions();
+  rememberStep();
 };
+step.onchange = rememberStep;
 let mainOnly = false;
 const pending = [];
 let drag = null;
@@ -109,7 +139,9 @@ function inPage(mode, webLevel, playerLevel, action) {
   const web = window[Symbol.for('mute-lock.web-audio.v1')]?.(webLevel);
   const state = controls?.state();
   const fb = /(^|\.)facebook\.com$/.test(window.location?.hostname);
-  return { fb, mode:current, ready:typeof controls?.volume === 'function', web:web ?? null,
+  // Reconnect tabs that still have the older controller without 6-hour skips.
+  const ready = typeof controls?.volume === 'function' && controls.skipIntervalCount >= 13;
+  return { fb, mode:current, ready, web:web ?? null,
     paused:state?.paused, pip:state?.pip, player:state?.level ?? null,
     volumeDisabled:!!state?.volumeDisabled, seekable:!!state?.seekable };
 }
@@ -134,7 +166,7 @@ function render(results) {
     play.setAttribute('aria-label', play.title);
     play.setAttribute('data-action', paused ? 'play' : 'pause');
     play.disabled = typeof paused !== 'boolean';
-    get('back').disabled = get('forward').disabled = step.disabled = !seekable;
+    get('back').disabled = get('forward').disabled = step.disabled = unit.disabled = !seekable;
     const picture = get('pip');
     picture.hidden = picture.disabled = typeof pip !== 'boolean';
     picture.setAttribute('aria-pressed', String(pip === true));
@@ -303,7 +335,7 @@ for (const id of fields) {
 }
 get('playback').onclick = () => update({action:'toggle'});
 get('pip').onclick = () => update({action:'pip'});
-get('back').onclick = () => update({action:-Number(step.value)});
-get('forward').onclick = () => update({action:Number(step.value)});
+get('back').onclick = () => update({action:-skipSeconds()});
+get('forward').onclick = () => update({action:skipSeconds()});
 for (const button of buttons) button.onclick = () => update({mode:button.dataset.mode});
 update({initial:true});

@@ -4,7 +4,7 @@ Mute Lock protects HTML media and Web Audio from automatic muting. It follows th
 
 ## Install
 
-[Download Mute-Lock-1.2.0.zip](https://github.com/Ryuu-Nomura/Mute-Lock/releases/download/v1.2.0/Mute-Lock-1.2.0.zip) and extract the ZIP. Disable older copies before loading this one.
+[Download Mute-Lock-1.2.1.zip](https://github.com/Ryuu-Nomura/Mute-Lock/releases/download/v1.2.1/Mute-Lock-1.2.1.zip) and extract the ZIP. Disable older copies before loading this one.
 
 - **Firefox** — Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on** and choose the extracted `manifest.json`. Mute Lock requests a toolbar button on first installation. Firefox remembers previous toolbar placement and removes temporary add-ons on restart.
 - **Chrome and Edge** — Open the extensions page, enable **Developer mode**, choose **Load unpacked** and select the extracted folder.
@@ -14,7 +14,10 @@ Open Mute Lock on the media tab. **Refresh** reconnects the controls and looks f
 ## Playback
 
 - Play or pause the selected media player. A single loaded, paused player can be resumed. On Facebook, Mute Lock follows the visible Reel or picture-in-picture video, even when the clip starts muted.
-- Choose **5, 10, 30 or 60 seconds** between `<<` and `>>` to skip backward or forward. The popup remembers the selection. The default is 10 seconds, including when a previous version saved a 20-second interval. Live streams need a seekable window.
+- Choose a unit and an interval between `<<` and `>>`, then press either button to skip backward or forward. Changing a selector leaves playback in place. The popup remembers the last selection and defaults to 10 seconds. Live streams need a seekable window.
+  - **Seconds** (5, 10, 20, 30, 40 or 60)
+  - **Minutes** (3, 10, 30 or 60)
+  - **Hours** (3, 6 or 10)
 - **PiP** uses native picture-in-picture when available. On compatible videos without native support, Mute Lock opens a mini-player that displays the original video without a second audio stream. If pop-ups are blocked, use **Pop out** on the in-page player. The fallback window may sit behind other windows.
 
 ## Volume controls
@@ -51,6 +54,7 @@ node tests/media-regression.cjs
 node tests/audio-regression.cjs
 node tests/boost.cjs
 node tests/popup-check.cjs
+node tests/skip-intervals.cjs
 ```
 
 With Playwright and a matching browser installed, run `node tests/browser.cjs chromium` or `node tests/browser.cjs firefox`. The browser suite uses local fixtures. Set `CHROMIUM_PATH` to select a system Chromium binary.

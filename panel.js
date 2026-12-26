@@ -11,7 +11,7 @@ let busy = false;
 let actionError;
 const transportButtons = ['playback','back','step','forward','pip'].map(get);
 const step = get('step');
-const intervals = ['5','10','20','30'];
+const intervals = ['5','10','30','60'];
 function describeStep() {
   for (const [id, direction] of [['back','backward'],['forward','forward']]) {
     const label = 'Skip ' + direction + ' ' + step.value + ' seconds';
@@ -30,16 +30,51 @@ step.onchange = () => {
   try { localStorage.setItem('mute-lock.skip-seconds', step.value); } catch {}
 };
 let mainOnly = false;
-let pending = {};
+const pending = [];
+let drag = null;
+
+// Keep native range geometry and 1% steps. The thumb and label follow the
+// pointer immediately, with at most one new write per display frame.
+function beginDrag(id, event) {
+  if (event.button !== 0 || event.isPrimary === false || drag || get(id).disabled) return;
+  drag = {id, pointer:event.pointerId, frame:null, value:null, sent:null};
+}
+function writeDrag(d) {
+  d.frame = null;
+  if (drag !== d || d.value === d.sent) return;
+  d.sent = d.value;
+  return update({[d.id]:d.value});
+}
+function endDrag(event) {
+  const d = drag;
+  if (!d || (event.pointerId != null && d.pointer !== event.pointerId)) return;
+  if (d.frame !== null) cancelAnimationFrame(d.frame);
+  drag = null;
+  // Flush an unsent final step immediately, even on a very short click.
+  // The same serial queue puts the readback after all earlier writes.
+  if (d.value !== null && d.sent !== d.value) return update({[d.id]:d.value});
+  return update({settle:true});
+}
+for (const type of ['pointerup','pointercancel','lostpointercapture','blur'])
+  globalThis.addEventListener?.(type, endDrag);
+
+// Avoid restarting text, focus and style updates when only the number changed.
+function label(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+function attr(node, name, value) {
+  if (node.getAttribute(name) !== String(value)) node.setAttribute(name, String(value));
+}
 function display(id, value, mixed = false) {
   const slider = get(id);
   const text = mixed ? 'Mixed' : value + '%';
-  slider.value = String(value);
-  get(id+'-level').textContent = text;
-  get(id+'-level').setAttribute('data-boost', String(!mixed && value > 100));
-  slider.setAttribute('aria-valuetext', text);
+  if (slider.value !== String(value)) slider.value = String(value);
+  label(get(id+'-level'), text);
+  attr(get(id+'-level'), 'data-boost', !mixed && value > 100);
+  attr(slider, 'aria-valuetext', text);
   const button = get(id+'-mute');
   const muted = !mixed && value === 0;
+  if (button.getAttribute('data-muted') === String(muted)) return;
   button.title = (muted ? 'Unmute' : 'Mute') + (id === 'web' ? ' Web Audio' : ' player');
   button.setAttribute('data-muted', String(muted));
   button.setAttribute('aria-label', button.title);
@@ -73,7 +108,8 @@ function inPage(mode, webLevel, playerLevel, action) {
   const current = panel(mode);
   const web = window[Symbol.for('mute-lock.web-audio.v1')]?.(webLevel);
   const state = controls?.state();
-  return { mode:current, ready:typeof controls?.volume === 'function', web:web ?? null,
+  const fb = /(^|\.)facebook\.com$/.test(window.location?.hostname);
+  return { fb, mode:current, ready:typeof controls?.volume === 'function', web:web ?? null,
     paused:state?.paused, pip:state?.pip, player:state?.level ?? null,
     volumeDisabled:!!state?.volumeDisabled, seekable:!!state?.seekable };
 }
@@ -114,12 +150,12 @@ function render(results) {
   if (showWeb) {
     const level = connected[0]?.percent ?? main.result.web?.percent ?? audio[0].percent;
     display('web', level, connected.some(w => w.percent !== level));
-    get('web-help').textContent = connected.length
+    label(get('web-help'), connected.length
       ? '100% keeps the site’s original level.'
-      : 'Set a level before Web Audio starts.';
+      : 'Set a level before Web Audio starts.');
   }
   for (const button of buttons) {
-    button.setAttribute('aria-pressed', String(button.dataset.mode === main.result.mode));
+    attr(button, 'aria-pressed', button.dataset.mode === main.result.mode);
     button.disabled = false;
   }
   const outputs = connected.reduce((n, item) => n + item.count, 0);
@@ -128,7 +164,7 @@ function render(results) {
   if (outputs) summary.push(outputs + ' Web Audio ' + (outputs === 1 ? 'context' : 'contexts'));
   if (!summary.length) summary.push(media.length > 1 ? 'Multiple players detected' : 'No active player detected');
   if (mainOnly || results.some(r => r.error || !r.result?.ready)) summary.push('Limited frame access');
-  statusLine.textContent = summary.join(' · ');
+  label(statusLine, summary.join(' · '));
 }
 const exec = (target, args) => api.scripting.executeScript({target, world:'MAIN', func:inPage, args});
 
@@ -164,13 +200,23 @@ async function send(changes) {
     actionError = typeof r?.result === 'string' ? r.result :
       (r?.result == null ? 'Player changed. Click Refresh.' : null);
   }
+  // An intermediate player write needs no additional all-frame query.
+  if (validLevel(changes.player) && !actionError &&
+      (drag?.id === 'player' || pending.length)) return null;
   if (changes.action != null && playerFrame !== null) {
     const [reply] = await exec({tabId, frameIds:[playerFrame]}, [null,null,null,changes.action]);
     if (reply?.result !== true) actionError = typeof reply?.result === 'string'
       ? reply.result : 'Player action failed. Click Refresh to reconnect.';
   }
   const args = [changes.mode ?? null, changes.web ?? null, null, null];
-  const results = await acrossFrames(target => exec(target,args));
+  let results = await acrossFrames(target => exec(target,args));
+  // A Reel can disappear briefly when Facebook swaps its video element.
+  // Retry the final read once, without repeating the action or volume write.
+  if (!drag && !pending.length && results.some(r => r.result?.fb) &&
+      !results.some(r => validLevel(r.result?.player))) {
+    await new Promise(resolve => setTimeout(resolve, 250));
+    results = await acrossFrames(target => exec(target,[null,null,null,null]));
+  }
   if (changes.web > 100 && results.some(r => r.result?.web && r.result.web.percent !== changes.web))
     actionError = 'Reload once to enable Web Audio boost on a tab from an older build.';
   // A tab may predate an extension reload. Get the current controller
@@ -178,39 +224,54 @@ async function send(changes) {
   if (changes.initial && results.some(r => !r.error && !r.result?.ready)) return reconnect();
   return results;
 }
-// Coalesce rapid drag events without letting older replies move a slider back.
+// Numeric slider writes can supersede one another. Actions (especially
+// Refresh) must wait behind the last write rather than swallowing it.
 async function update(changes = {}) {
-  Object.assign(pending, changes);
+  const tail = pending[pending.length - 1];
+  if (tail && fields.some(id => validLevel(changes[id]) && validLevel(tail[id]))) {
+    pending[pending.length - 1] = changes;
+  } else {
+    pending.push(changes);
+  }
+  const reconnecting = changes.initial || changes.refresh;
+  if (reconnecting) {
+    refreshButton.disabled = true;
+    for (const control of transportButtons) control.disabled = true;
+    for (const button of buttons) button.disabled = true;
+    for (const id of fields) {
+      get(id+'-native').disabled = get(id).disabled = get(id+'-mute').disabled = true;
+    }
+  }
   if (busy) return;
   busy = true;
-  actionError = null;
-  refreshButton.disabled = true;
-  if (changes.refresh) {
-    for (const id of fields) get(id+'-native').disabled = get(id).disabled = get(id+'-mute').disabled = true;
-  }
-  for (const control of transportButtons) control.disabled = true;
-  for (const button of buttons) button.disabled = true;
+  let refreshed = false;
   try {
-    if (tabId === undefined || changes.refresh) {
-      const [tab] = await api.tabs.query({active:true, currentWindow:true});
-      tabId = tab.id;
-    }
     let results;
-    do {
-      const next = pending;
-      pending = {};
+    while (pending.length) {
+      const next = pending.shift();
+      if (!next.settle) actionError = null;
+      if (next.refresh) refreshed = true;
+      if (tabId === undefined || next.refresh) {
+        const [tab] = await api.tabs.query({active:true, currentWindow:true});
+        tabId = tab.id;
+      }
       results = await send(next);
-    } while (Object.keys(pending).length);
+    }
+    // During a drag the range itself owns the visible percentage. Sync once
+    // on release. Ordinary writes never toggle unrelated controls.
+    if (drag) return;
     render(results);
     if (actionError) statusLine.textContent = actionError;
-    else if (changes.refresh) statusLine.textContent = 'Refreshed · ' + statusLine.textContent;
+    else if (refreshed) statusLine.textContent = 'Refreshed · ' + statusLine.textContent;
   } catch (error) {
-    pending = {};
-    unavailable(changes.refresh, error?.message === 'No controller'
+    if (drag?.frame != null) cancelAnimationFrame(drag.frame);
+    drag = null;
+    pending.length = 0;
+    unavailable(refreshed, error?.message === 'No controller'
       ? 'Could not attach the player controls. Check Mute Lock site access.' : '');
   } finally {
     busy = false;
-    refreshButton.disabled = false;
+    if (refreshButton.disabled) refreshButton.disabled = false;
   }
 }
 refreshButton.onclick = () => update({refresh:true});
@@ -221,12 +282,23 @@ for (const id of fields) {
     return update({[id]: button.getAttribute('data-muted') === 'true' ? 'unmute' : 'mute'});
   };
   get(id+'-native').onclick = () => update({[id]:100});
-  get(id).oninput = () => {
-    if (get(id).disabled) return;
-    const value = Number(get(id).value);
+  const slider = get(id);
+  slider.onpointerdown = event => beginDrag(id, event);
+  // A native range can commit a change outside the popup window.
+  slider.onchange = () => {
+    if (drag?.id === id) return endDrag({pointerId:drag.pointer});
+  };
+  slider.oninput = () => {
+    if (slider.disabled) return;
+    const value = Number(slider.value);
     if (!validLevel(value)) return;
     display(id, value);
-    return update({[id]:value});
+    const d = drag;
+    if (d?.id !== id) return update({[id]:value});
+    d.value = value;
+    if (d.sent === null) return writeDrag(d);
+    if (d.frame === null && d.sent !== value)
+      d.frame = requestAnimationFrame(() => writeDrag(d));
   };
 }
 get('playback').onclick = () => update({action:'toggle'});

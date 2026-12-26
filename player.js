@@ -12,6 +12,7 @@
   const host = location.hostname;
   const twitch = /(^|\.)twitch\.tv$/.test(host);
   const youtube = /(^|\.)youtube(?:-nocookie)?\.com$/.test(host);
+  const facebook = /(^|\.)facebook\.com$/.test(host);
   const dedicated = twitch || youtube;
   const storageKey = 'mute-lock:tab:v1';
   const mediaSelector = 'video,audio';
@@ -57,6 +58,11 @@
     }
     const all = Array.from(document.querySelectorAll(mediaSelector)).filter(el =>
       el.isConnected && !liveStream(el) && !el.closest(previewSelector));
+    if (!facebook) return genericTarget(all);
+    return facebookTarget(all);
+  }
+
+  function genericTarget(all) {
     const active = all.filter(el => !el.paused && !el.ended);
     const playing = active.filter(el =>
       !el.muted || local.has(el) || panelMutes.has(el) || el.controls);
@@ -72,6 +78,39 @@
       (el.readyState >= 1 || el.currentSrc) && (el.controls || !el.muted || el.played?.length));
     return paused.length === 1 ? paused[0] : null;
   }
+  // Only called on popup reads/actions, never on a feed mutation or timer.
+  function facebookTarget(all) {
+    const old = genericTarget(all);
+    const videos = all.filter(m => m.localName === 'video');
+    const active = videos.filter(m => !m.paused && !m.ended);
+    const pip = window[Symbol.for('mute-lock.pip.v2')];
+    const floating = videos.find(m => pip?.state(m));
+    if (floating) return floating;
+    if (!videos.length || all.some(m => m.localName === 'audio' && !m.paused && !m.ended && !m.muted))
+      return old;
+    const visible = [];
+    for (const m of videos) {
+      if (m.closest('[aria-hidden="true"]') || m.error ||
+          (m.paused && !m.readyState && !m.currentSrc) ||
+          m.checkVisibility?.({opacityProperty:true, visibilityProperty:true}) === false) continue;
+      const r = m.getBoundingClientRect();
+      const w = Math.min(innerWidth,r.right) - Math.max(0,r.left);
+      const h = Math.min(innerHeight,r.bottom) - Math.max(0,r.top);
+      if (w < 96 || h < 54) continue;
+      // Avoid picking an underlying feed item when a reel is open over it.
+      const modal = m.closest('[role="dialog"],dialog[open]');
+      visible.push({m,area:w*h,front:!!modal || !!document.fullscreenElement?.contains(m)});
+    }
+    let pool = visible.some(v=>v.front) ? visible.filter(v=>v.front) : visible;
+    const playing = pool.filter(v=>active.includes(v.m));
+    if (playing.length) pool = playing;
+    pool.sort((a,b)=>b.area-a.area);
+    if (!pool.length) return old?.localName === 'audio' || document.hidden ? old : null;
+    if (pool.length > 1 && pool[0].area < 2*pool[1].area)
+      return pool.some(v=>v.m===old) ? old : null;
+    return pool[0].m;
+  }
+
   Object.defineProperty(window, targetKey, {value:target});
   if (attached) return;
   Object.defineProperty(window, key, { value: true });

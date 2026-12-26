@@ -26,7 +26,7 @@
   }
 
   function seek(m, delta) {
-    if (![5,10,20,30].includes(Math.abs(delta)) || !Number.isFinite(m.currentTime)) return false;
+    if (![5,10,30,60].includes(Math.abs(delta)) || !Number.isFinite(m.currentTime)) return false;
     const available = ranges(m);
     if (!available.length) return 'This stream has no seekable range.';
     const goal = m.currentTime + delta;

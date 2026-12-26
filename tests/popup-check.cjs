@@ -110,9 +110,13 @@ async function popup(namespace, frames, flags = {}) {
       }));
     }}
   };
-  await script.runInNewContext({document, [namespace]:api});
+  const animationFrames = new Set();
+  await script.runInNewContext({document, [namespace]:api, setTimeout,
+    requestAnimationFrame(fn) { animationFrames.add(fn); return fn; },
+    cancelAnimationFrame(fn) { animationFrames.delete(fn); }
+  });
   return {
-    nodes, status, buttons, calls,
+    nodes, status, buttons, calls, animationFrames,
     mode(name) { return buttons.find(b => b.dataset.mode === name).onclick(); },
     toggle(id) {
       const button = nodes[id+'-mute'];
@@ -156,6 +160,24 @@ async function popup(namespace, frames, flags = {}) {
 }
 
 async function test(namespace) {
+  const source = frame(0,{player:40,percent:40,count:1});
+  const panel = await popup(namespace,[source]);
+  for (const id of ['player','web']) {
+    for (const value of [41,21,31,73,61]) {
+      const slider = panel.nodes[id];
+      slider.onpointerdown({button:0, pointerId:1, isPrimary:true});
+      const writing = panel.drag(id,value-1,value);
+      panel.checkSlider(id,value);
+      assert.equal(panel.nodes.refresh.disabled,false);
+      assert.equal(panel.nodes.playback.disabled,false);
+      panel.checkMode('auto');
+      await Promise.all([writing,slider.onchange()]);
+      assert.equal(panel.animationFrames.size,0);
+      assert.equal(id === 'player' ? source.player : source.percent,value);
+      panel.checkSlider(id,value);
+    }
+  }
+  console.log('PASS '+namespace+' one-percent release with stable Refresh and playback controls');
   const empty = frame(0, {percent:100});
   const ready = await popup(namespace, [empty]);
   ready.checkMode('auto');
@@ -303,6 +325,14 @@ async function test(namespace) {
   await forward.onclick();
   assert.equal(late.video.currentTime,60);
   await back.onclick();
+  await back.onclick();
+  assert.equal(late.video.currentTime,0);
+  assert.deepEqual(Array.from(html.matchAll(/<option value="(\d+)"/g),m=>m[1]), ['5','10','30','60']);
+  late.video.duration = 180;
+  step.value = '60';
+  step.onchange();
+  await forward.onclick();
+  assert.equal(late.video.currentTime,60);
   await back.onclick();
   assert.equal(late.video.currentTime,0);
   assert.equal(late.video.paused,true);

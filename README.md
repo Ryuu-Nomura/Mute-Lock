@@ -4,7 +4,7 @@ Mute Lock protects HTML media and Web Audio from automatic muting. It follows th
 
 ## Install
 
-[Download Mute-Lock-1.1.3.zip](https://github.com/Ryuu-Nomura/Mute-Lock/releases/download/v1.1.3/Mute-Lock-1.1.3.zip) and extract the ZIP. Disable older copies before loading this one.
+[Download Mute-Lock-1.2.0.zip](https://github.com/Ryuu-Nomura/Mute-Lock/releases/download/v1.2.0/Mute-Lock-1.2.0.zip) and extract the ZIP. Disable older copies before loading this one.
 
 - **Firefox** — Open `about:debugging#/runtime/this-firefox`, select **Load Temporary Add-on** and choose the extracted `manifest.json`. Mute Lock requests a toolbar button on first installation. Firefox remembers previous toolbar placement and removes temporary add-ons on restart.
 - **Chrome and Edge** — Open the extensions page, enable **Developer mode**, choose **Load unpacked** and select the extracted folder.
@@ -13,13 +13,13 @@ Open Mute Lock on the media tab. **Refresh** reconnects the controls and looks f
 
 ## Playback
 
-- Play or pause the selected media player. A single loaded, paused player can be resumed.
-- Choose **5, 10, 20 or 30 seconds** between `<<` and `>>` to skip backward or forward. The popup remembers the selection. The initial interval is 10 seconds. Live streams need a seekable window.
+- Play or pause the selected media player. A single loaded, paused player can be resumed. On Facebook, Mute Lock follows the visible Reel or picture-in-picture video, even when the clip starts muted.
+- Choose **5, 10, 30 or 60 seconds** between `<<` and `>>` to skip backward or forward. The popup remembers the selection. The default is 10 seconds, including when a previous version saved a 20-second interval. Live streams need a seekable window.
 - **PiP** uses native picture-in-picture when available. On compatible videos without native support, Mute Lock opens a mini-player that displays the original video without a second audio stream. If pop-ups are blocked, use **Pop out** on the in-page player. The fallback window may sit behind other windows.
 
 ## Volume controls
 
-Both sliders run from **0% to 200%** in 1% steps. Select **100% native** under a slider to return to its original maximum without extra gain. Each mute button restores the previous level when unmuted. Moving a muted slider above zero also restores sound at the selected level.
+Both sliders run from **0% to 200%** in 1% steps. The percentage follows the slider while dragging. Refresh and playback controls stay available during volume changes. Select **100% native** under a slider to return to its original maximum without extra gain. Each mute button restores the previous level when unmuted. Moving a muted slider above zero also restores sound at the selected level.
 
 - **Player volume** uses the media element's normal volume up to 100%. The first request above 100% connects an eligible player to a dedicated Web Audio gain node. Returning to 100% sets the gain to 1. The node stays connected for the lifetime of the element. Lowering the site's own volume clears the boost.
 - **Web Audio volume** adjusts the final output of real-time Web Audio contexts in accessible frames. The setting applies to new connections too. The player's dedicated amplifier is excluded from this slider.

@@ -71,6 +71,7 @@ function page(url = 'https://media.example.org/watch', storage = new Map()) {
     querySelectorAll:sel => media.filter(m => m.isConnected && sel.split(',').includes(m.localName))
   });
   const win = Object.assign(events(), {document, location:new URL(url), HTMLMediaElement, MediaStream, Element,
+    innerWidth:1280, innerHeight:720,
     performance:{now:()=>now}, setTimeout:()=>0, clearTimeout(){},
     sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v))},
     MutationObserver:class { observe(){} disconnect(){} }
@@ -324,5 +325,27 @@ for (const site of ['https://www.youtube.com/watch?v=sample','https://www.twitch
     assert.equal(pg.appended.length,0);
     console.log('PASS ambiguous players, calls and paused media are excluded');
   }
+}
+{
+  const pg = page('https://www.facebook.com/reel/example');
+  const target = pg.win[Symbol.for('mute-lock.target.v2')];
+  const transport = pg.win[Symbol.for('mute-lock.transport.v2')];
+  function clip(top) {
+    return pg.add('video', {controls:false, _muted:true, readyState:4, ended:false,
+      getBoundingClientRect: () => ({left:0, right:640, top, bottom:top+360})});
+  }
+  const first = clip(0);
+  clip(1000);
+  assert.equal(target(),first);
+  first.paused = true;
+  assert.equal(transport.state().paused,true);
+  first.paused = false;
+  assert.equal(transport.state().paused,false);
+  assert.equal(first.muted,true);
+  const next = clip(360);
+  assert.equal(target(),null,'avoid guessing between two equally visible clips');
+  first.isConnected = false;
+  assert.equal(target(),next);
+  console.log('PASS muted Facebook Reel, pause, resume, offscreen clips and player replacement');
 }
 console.log('PASS HTML media regression checks for Mute Lock',manifest.version,'without Web Audio globals.');
